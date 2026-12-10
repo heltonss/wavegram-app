@@ -1,27 +1,56 @@
 import type { ExportBox } from '../electron';
-import { ASPECTS, type AspectKey, type ExportProgress, type ExportResult, type ImageFit, type VisualizerSettings } from '../types';
+import {
+  ASPECTS,
+  type AspectKey,
+  type ExportProgress,
+  type ExportResult,
+  type ImageFit,
+  type ProgressBarSettings,
+  type TextOverlaySettings,
+  type TrimRange,
+  type VisualizerSettings,
+} from '../types';
 import { spectrumToBars } from '../visualizers/bars';
 import { pcmToWave } from '../visualizers/wave';
-import { createBackgroundCache, drawVisualizer } from './frame';
+import { createBackgroundCache, drawProgressBar, drawVisualizer } from './frame';
 
-export function computeVisualizerBox(width: number, height: number, s: VisualizerSettings): ExportBox {
+export function computeAnimatedBox(
+  width: number,
+  height: number,
+  s: VisualizerSettings,
+  progressBar: ProgressBarSettings,
+): ExportBox {
   const areaW = width * s.widthRatio;
   const areaH = height * s.heightRatio;
   const left = (width - areaW) / 2;
   const centerY = height * s.positionY;
   const pad = Math.ceil(Math.max(72, Math.min(width, height) * 0.06));
 
-  const x = Math.max(0, Math.min(width - 2, Math.floor(left - pad)));
-  const y = Math.max(0, Math.min(height - 2, Math.floor(centerY - areaH / 2 - pad)));
-  const right = Math.max(x + 2, Math.min(width, Math.ceil(left + areaW + pad)));
-  const bottom = Math.max(y + 2, Math.min(height, Math.ceil(centerY + areaH / 2 + pad)));
+  let minX = Math.max(0, Math.min(width - 2, Math.floor(left - pad)));
+  let minY = Math.max(0, Math.min(height - 2, Math.floor(centerY - areaH / 2 - pad)));
+  let maxX = Math.max(minX + 2, Math.min(width, Math.ceil(left + areaW + pad)));
+  let maxY = Math.max(minY + 2, Math.min(height, Math.ceil(centerY + areaH / 2 + pad)));
 
-  let w = right - x;
-  let h = bottom - y;
+  if (progressBar.enabled) {
+    const barW = width * progressBar.widthRatio;
+    const barH = Math.max(4, Math.round((Math.min(width, height) / 1080) * progressBar.thickness));
+    const bx = Math.max(0, Math.floor((width - barW) / 2) - 8);
+    const by = Math.max(0, Math.floor(height * progressBar.positionY - barH / 2) - 8);
+    const bRight = Math.min(width, Math.ceil((width + barW) / 2) + 8);
+    const bBottom = Math.min(height, Math.ceil(height * progressBar.positionY + barH / 2) + 8);
+
+    minX = Math.min(minX, bx);
+    minY = Math.min(minY, by);
+    maxX = Math.max(maxX, bRight);
+    maxY = Math.max(maxY, bBottom);
+  }
+
+  let w = maxX - minX;
+  let h = maxY - minY;
   if (w % 2 !== 0 && w > 2) w -= 1;
   if (h % 2 !== 0 && h > 2) h -= 1;
 
-  return { x, y, w, h };
+  return { x: minX, y: minY, w, h };
 }
 
 function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
@@ -45,6 +74,9 @@ export async function exportAudiogramMp4(params: {
   aspect: AspectKey;
   fit: ImageFit;
   settings: VisualizerSettings;
+  text: TextOverlaySettings;
+  progressBar: ProgressBarSettings;
+  trim: TrimRange;
   fps?: number;
   signal?: AbortSignal;
   onProgress: (progress: ExportProgress) => void;
@@ -62,18 +94,23 @@ export async function exportAudiogramMp4(params: {
   }
 
   const { width, height } = ASPECTS[params.aspect];
-  const box = computeVisualizerBox(width, height, params.settings);
+  const box = computeAnimatedBox(width, height, params.settings, params.progressBar);
+
+  const fallbackClipSec = Math.max(
+    0.1,
+    (params.trim.endSec ?? params.fallbackDurationSec) - params.trim.startSec,
+  );
 
   params.onProgress({
     phase: 'preparing',
     frame: 0,
-    totalFrames: Math.max(1, Math.round(params.fallbackDurationSec * fps)),
+    totalFrames: Math.max(1, Math.round(fallbackClipSec * fps)),
     percent: 0,
     elapsedSec: 0,
     etaSec: null,
   });
 
-  const bgCanvas = createBackgroundCache(width, height, params.image, params.fit);
+  const bgCanvas = createBackgroundCache(width, height, params.image, params.fit, params.text);
   const bgPngBytes = await canvasToPngBytes(bgCanvas);
 
   const startedAt = performance.now();
@@ -83,10 +120,12 @@ export async function exportAudiogramMp4(params: {
     box,
     fps,
     style: params.settings.style,
+    startSec: params.trim.startSec,
+    endSec: params.trim.endSec,
     outputPath,
   });
 
-  const totalFrames = probedFrames ?? Math.max(1, Math.round(params.fallbackDurationSec * fps));
+  const totalFrames = probedFrames ?? Math.max(1, Math.round(fallbackClipSec * fps));
 
   const overlayCanvas = document.createElement('canvas');
   overlayCanvas.width = box.w;
@@ -125,6 +164,10 @@ export async function exportAudiogramMp4(params: {
         ctx.save();
         ctx.translate(-box.x, -box.y);
         drawVisualizer(ctx, width, height, values, params.settings);
+        if (params.progressBar.enabled) {
+          const prog = frameIndex / Math.max(1, totalFrames - 1);
+          drawProgressBar(ctx, width, height, prog, params.progressBar);
+        }
         ctx.restore();
 
         const imgData = ctx.getImageData(0, 0, box.w, box.h);

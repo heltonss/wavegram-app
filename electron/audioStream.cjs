@@ -27,14 +27,23 @@ function probeAudioDuration(ffmpegPath, audioPath) {
  * Decodifica o áudio em streaming contínuo (PCM mono float32 44.1 kHz) e entrega
  * lotes de quadros analisados com backpressure automático — seguro para áudios de 1h+.
  */
-function createPcmFrameReader(ffmpegPath, audioPath, { sampleRate = 44100, fps = 30, fftSize = 2048, style = 'bars' }) {
-  const proc = spawn(
-    ffmpegPath,
-    ['-v', 'error', '-i', audioPath, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1'],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
+function createPcmFrameReader(
+  ffmpegPath,
+  audioPath,
+  { sampleRate = 44100, fps = 30, fftSize = 2048, style = 'bars', startSec = 0, durationSec = null },
+) {
+  const decoderArgs = ['-v', 'error'];
+  if (startSec > 0) {
+    decoderArgs.push('-ss', String(startSec));
+  }
+  if (durationSec !== null && durationSec > 0) {
+    decoderArgs.push('-t', String(durationSec));
+  }
+  decoderArgs.push('-i', audioPath, '-vn', '-ac', '1', '-ar', String(sampleRate), '-f', 'f32le', 'pipe:1');
 
-  const extractor = style === 'bars' ? new AudioSpectrumExtractor(fftSize) : null;
+  const proc = spawn(ffmpegPath, decoderArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  const extractor = style === 'wave' ? null : new AudioSpectrumExtractor(fftSize);
   const maxBufferedBytes = sampleRate * 4 * 2; // mantém no máximo ~2s de PCM em RAM
 
   // Pré-carrega meia janela de zeros para centrar o quadro t=0 no início do áudio.

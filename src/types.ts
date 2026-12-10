@@ -1,13 +1,14 @@
-export type AspectKey = '16:9' | '9:16';
+export type AspectKey = '16:9' | '9:16' | '1:1';
 
 export const ASPECTS: Record<AspectKey, { width: number; height: number; label: string }> = {
   '16:9': { width: 1920, height: 1080, label: 'YouTube (16:9)' },
   '9:16': { width: 1080, height: 1920, label: 'Shorts / Reels (9:16)' },
+  '1:1': { width: 1080, height: 1080, label: 'Quadrado (1:1)' },
 };
 
 export type ImageFit = 'cover' | 'contain' | 'blur';
 
-export type VisualizerStyle = 'bars' | 'wave';
+export type VisualizerStyle = 'bars' | 'wave' | 'circle' | 'line' | 'dots';
 
 export interface VisualizerSettings {
   style: VisualizerStyle;
@@ -21,7 +22,7 @@ export interface VisualizerSettings {
   widthRatio: number;
   /** altura máxima da animação em relação ao quadro, 0.1 a 0.8 */
   heightRatio: number;
-  /** espessura relativa das barras ou da linha, 0.2 a 1 */
+  /** espessura relativa dos elementos, 0.2 a 1 */
   barFill: number;
   mirrored: boolean;
 }
@@ -37,6 +38,63 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   barFill: 0.6,
   mirrored: true,
 };
+
+export interface TextOverlaySettings {
+  title: string;
+  subtitle: string;
+  color: string;
+  /** 0.08 (topo) a 0.92 (base) */
+  positionY: number;
+  /** escala 0.6 a 2.0 */
+  fontScale: number;
+  align: 'left' | 'center' | 'right';
+  shadow: boolean;
+}
+
+export const DEFAULT_TEXT_SETTINGS: TextOverlaySettings = {
+  title: '',
+  subtitle: '',
+  color: '#ffffff',
+  positionY: 0.16,
+  fontScale: 1,
+  align: 'center',
+  shadow: true,
+};
+
+export interface ProgressBarSettings {
+  enabled: boolean;
+  color: string;
+  /** 0.02 (topo) a 0.98 (base) */
+  positionY: number;
+  /** 0.3 a 1 */
+  widthRatio: number;
+  /** espessura base (escala 1080p), 4 a 24 */
+  thickness: number;
+}
+
+export const DEFAULT_PROGRESS_BAR: ProgressBarSettings = {
+  enabled: false,
+  color: '#5b8def',
+  positionY: 0.94,
+  widthRatio: 0.8,
+  thickness: 8,
+};
+
+export interface TrimRange {
+  startSec: number;
+  endSec: number | null;
+}
+
+export interface AudiogramPreset {
+  id: string;
+  name: string;
+  builtIn?: boolean;
+  aspect: AspectKey;
+  fit: ImageFit;
+  settings: VisualizerSettings;
+  text: TextOverlaySettings;
+  progressBar: ProgressBarSettings;
+}
 
 export interface ExportProgress {
   phase: 'preparing' | 'rendering' | 'finalizing';

@@ -16,14 +16,22 @@ class ExportManager {
     this.active = null;
   }
 
-  async start({ audioPath, bgPngBytes, box, fps = 30, style = 'bars', outputPath }) {
+  async start({ audioPath, bgPngBytes, box, fps = 30, style = 'bars', startSec = 0, endSec = null, outputPath }) {
     if (this.active) {
       throw new Error('Já existe uma exportação em andamento.');
     }
 
     const ffmpegPath = resolveFfmpegPath();
-    const durationSec = await probeAudioDuration(ffmpegPath, audioPath);
-    const totalFrames = durationSec ? Math.max(1, Math.round(durationSec * fps)) : null;
+    const probedDuration = await probeAudioDuration(ffmpegPath, audioPath);
+    const safeStart = Math.max(0, Number(startSec) || 0);
+    const safeEnd =
+      endSec !== null && endSec !== undefined && Number.isFinite(Number(endSec))
+        ? probedDuration
+          ? Math.min(probedDuration, Number(endSec))
+          : Number(endSec)
+        : probedDuration;
+    const clipDuration = safeEnd !== null ? Math.max(0.1, safeEnd - safeStart) : null;
+    const totalFrames = clipDuration ? Math.max(1, Math.round(clipDuration * fps)) : null;
 
     const tempBgPath = path.join(os.tmpdir(), `audiogram-bg-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
     await fs.promises.writeFile(tempBgPath, Buffer.from(bgPngBytes));
@@ -33,7 +41,18 @@ class ExportManager {
       fps,
       fftSize: 2048,
       style,
+      startSec: safeStart,
+      durationSec: clipDuration,
     });
+
+    const audioInputArgs = [];
+    if (safeStart > 0) {
+      audioInputArgs.push('-ss', String(safeStart));
+    }
+    if (clipDuration !== null) {
+      audioInputArgs.push('-t', String(clipDuration));
+    }
+    audioInputArgs.push('-i', audioPath);
 
     const args = [
       '-y',
@@ -43,7 +62,7 @@ class ExportManager {
       '-s', `${box.w}x${box.h}`,
       '-r', String(fps),
       '-i', 'pipe:0',
-      '-i', audioPath,
+      ...audioInputArgs,
       '-filter_complex', `[0:v]loop=loop=-1:size=1:start=0,fps=${fps}[bg];[bg][1:v]overlay=${box.x}:${box.y}:shortest=1,format=yuv420p[v]`,
       '-map', '[v]',
       '-map', '2:a:0',
@@ -111,7 +130,7 @@ class ExportManager {
       },
     };
 
-    return { totalFrames, durationSec };
+    return { totalFrames, durationSec: clipDuration };
   }
 
   async nextAudioBatch(count = 20) {

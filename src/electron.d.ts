@@ -16,6 +16,8 @@ export interface ElectronAPI {
     box: ExportBox;
     fps: number;
     style: VisualizerStyle;
+    startSec: number;
+    endSec: number | null;
     outputPath: string;
   }) => Promise<{ totalFrames: number | null; durationSec: number | null }>;
   nextAudioBatch: (count: number) => Promise<{ done: boolean; frames: Array<Uint8Array | Float32Array> }>;
