@@ -20,7 +20,15 @@ body {
   border-right: 1px solid #2a2e36;
 }
 
-.panel h1 { margin: 0 0 20px; font-size: 20px; }
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.panel-header h1 { margin: 0; font-size: 20px; }
+.proj-actions { display: flex; gap: 6px; }
 .panel h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #8b93a1; }
 .panel section { margin-bottom: 24px; }
 
@@ -36,7 +44,31 @@ body {
   color: #c4c9d2;
 }
 .file-btn:hover { border-color: #5b8def; color: #fff; }
+.file-btn.compact { flex: 1; padding: 7px 10px; font-size: 13px; }
 .file-btn.disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.mt-10 { margin-top: 10px; }
+.btn-pair { display: flex; gap: 8px; }
+.btn-pair .export-btn { flex: 1; }
+.btn-pair .mini-btn { flex: 1; }
+.mini-btn.full { width: 100%; display: block; }
+.sub-card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #14161a;
+  border: 1px solid #2a2e36;
+}
+.queue-box {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #14161a;
+  border: 1px solid #2a2e36;
+}
+.queue-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.queue-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.queue-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.queue-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .row span { color: #aab0bc; flex-shrink: 0; }

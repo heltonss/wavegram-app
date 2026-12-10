@@ -6,19 +6,24 @@ import {
   type ExportResult,
   type ImageFit,
   type ProgressBarSettings,
+  type SubtitleCue,
+  type SubtitleSettings,
   type TextOverlaySettings,
   type TrimRange,
   type VisualizerSettings,
+  type WatermarkSettings,
 } from '../types';
 import { spectrumToBars } from '../visualizers/bars';
 import { pcmToWave } from '../visualizers/wave';
-import { createBackgroundCache, drawProgressBar, drawVisualizer } from './frame';
+import { createBackgroundCache, drawProgressBar, drawSubtitle, drawVisualizer, findActiveCue } from './frame';
 
 export function computeAnimatedBox(
   width: number,
   height: number,
   s: VisualizerSettings,
   progressBar: ProgressBarSettings,
+  subtitles: SubtitleSettings,
+  hasCues: boolean,
 ): ExportBox {
   const areaW = width * s.widthRatio;
   const areaH = height * s.heightRatio;
@@ -43,6 +48,20 @@ export function computeAnimatedBox(
     minY = Math.min(minY, by);
     maxX = Math.max(maxX, bRight);
     maxY = Math.max(maxY, bBottom);
+  }
+
+  if (subtitles.enabled && hasCues) {
+    const base = Math.min(width, height);
+    const halfMaxH = Math.ceil(base * 0.14 * subtitles.fontScale + base * 0.05);
+    const sx = Math.floor(width * 0.03);
+    const sRight = Math.ceil(width * 0.97);
+    const sy = Math.max(0, Math.floor(height * subtitles.positionY - halfMaxH));
+    const sBottom = Math.min(height, Math.ceil(height * subtitles.positionY + halfMaxH));
+
+    minX = Math.min(minX, sx);
+    minY = Math.min(minY, sy);
+    maxX = Math.max(maxX, sRight);
+    maxY = Math.max(maxY, sBottom);
   }
 
   let w = maxX - minX;
@@ -71,12 +90,18 @@ export async function exportAudiogramMp4(params: {
   audioName: string;
   fallbackDurationSec: number;
   image: HTMLImageElement | null;
+  logo: HTMLImageElement | null;
   aspect: AspectKey;
   fit: ImageFit;
   settings: VisualizerSettings;
   text: TextOverlaySettings;
   progressBar: ProgressBarSettings;
+  watermark: WatermarkSettings;
+  subtitles: SubtitleSettings;
+  cues: SubtitleCue[];
   trim: TrimRange;
+  encoder: string;
+  explicitOutputPath?: string;
   fps?: number;
   signal?: AbortSignal;
   onProgress: (progress: ExportProgress) => void;
@@ -88,13 +113,16 @@ export async function exportAudiogramMp4(params: {
 
   const fps = params.fps ?? 30;
   const baseName = params.audioName.replace(/\.[^.]+$/, '') || 'audiogram';
-  const outputPath = await api.chooseSavePath(`${baseName}-${params.aspect.replace(':', 'x')}.mp4`);
+  const outputPath =
+    params.explicitOutputPath ??
+    (await api.chooseSavePath(`${baseName}-${params.aspect.replace(':', 'x')}.mp4`));
   if (!outputPath) {
     return { canceled: true };
   }
 
   const { width, height } = ASPECTS[params.aspect];
-  const box = computeAnimatedBox(width, height, params.settings, params.progressBar);
+  const hasCues = params.cues.length > 0;
+  const box = computeAnimatedBox(width, height, params.settings, params.progressBar, params.subtitles, hasCues);
 
   const fallbackClipSec = Math.max(
     0.1,
@@ -110,7 +138,15 @@ export async function exportAudiogramMp4(params: {
     etaSec: null,
   });
 
-  const bgCanvas = createBackgroundCache(width, height, params.image, params.fit, params.text);
+  const bgCanvas = createBackgroundCache(
+    width,
+    height,
+    params.image,
+    params.fit,
+    params.text,
+    params.logo,
+    params.watermark,
+  );
   const bgPngBytes = await canvasToPngBytes(bgCanvas);
 
   const startedAt = performance.now();
@@ -122,6 +158,7 @@ export async function exportAudiogramMp4(params: {
     style: params.settings.style,
     startSec: params.trim.startSec,
     endSec: params.trim.endSec,
+    encoder: params.encoder,
     outputPath,
   });
 
@@ -167,6 +204,13 @@ export async function exportAudiogramMp4(params: {
         if (params.progressBar.enabled) {
           const prog = frameIndex / Math.max(1, totalFrames - 1);
           drawProgressBar(ctx, width, height, prog, params.progressBar);
+        }
+        if (params.subtitles.enabled && hasCues) {
+          const audioTimeSec = params.trim.startSec + frameIndex / fps;
+          const cue = findActiveCue(params.cues, audioTimeSec);
+          if (cue) {
+            drawSubtitle(ctx, width, height, cue.text, params.subtitles);
+          }
         }
         ctx.restore();
 

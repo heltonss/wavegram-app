@@ -1,13 +1,22 @@
 import { useEffect, useRef } from 'react';
-import { createBackgroundCache, drawProgressBar, drawVisualizer } from './render/frame';
+import {
+  createBackgroundCache,
+  drawProgressBar,
+  drawSubtitle,
+  drawVisualizer,
+  findActiveCue,
+} from './render/frame';
 import {
   ASPECTS,
   type AspectKey,
   type ImageFit,
   type ProgressBarSettings,
+  type SubtitleCue,
+  type SubtitleSettings,
   type TextOverlaySettings,
   type TrimRange,
   type VisualizerSettings,
+  type WatermarkSettings,
 } from './types';
 import { spectrumToBars } from './visualizers/bars';
 import { timeDomainToWave } from './visualizers/wave';
@@ -16,11 +25,15 @@ interface Props {
   audioEl: HTMLAudioElement | null;
   analyser: AnalyserNode | null;
   image: HTMLImageElement | null;
+  logo: HTMLImageElement | null;
   aspect: AspectKey;
   fit: ImageFit;
   settings: VisualizerSettings;
   text: TextOverlaySettings;
   progressBar: ProgressBarSettings;
+  watermark: WatermarkSettings;
+  subtitles: SubtitleSettings;
+  cues: SubtitleCue[];
   trim: TrimRange;
   duration: number;
   hasAudio: boolean;
@@ -30,11 +43,15 @@ export default function Preview({
   audioEl,
   analyser,
   image,
+  logo,
   aspect,
   fit,
   settings,
   text,
   progressBar,
+  watermark,
+  subtitles,
+  cues,
   trim,
   duration,
   hasAudio,
@@ -43,13 +60,35 @@ export default function Preview({
   const bgCacheRef = useRef<HTMLCanvasElement | null>(null);
   const { width, height } = ASPECTS[aspect];
 
-  // Recria o cache estático (fundo + texto) apenas quando imagem, ajuste, texto ou resolução mudam.
+  // Recria o cache estático (fundo + marca d'água + texto) apenas quando algum desses itens muda.
   useEffect(() => {
-    bgCacheRef.current = createBackgroundCache(width, height, image, fit, text);
-  }, [image, fit, text, width, height]);
+    bgCacheRef.current = createBackgroundCache(width, height, image, fit, text, logo, watermark);
+  }, [image, fit, text, logo, watermark, width, height]);
 
-  const live = useRef({ settings, analyser, width, height, progressBar, trim, duration, hasAudio });
-  live.current = { settings, analyser, width, height, progressBar, trim, duration, hasAudio };
+  const live = useRef({
+    settings,
+    analyser,
+    width,
+    height,
+    progressBar,
+    subtitles,
+    cues,
+    trim,
+    duration,
+    hasAudio,
+  });
+  live.current = {
+    settings,
+    analyser,
+    width,
+    height,
+    progressBar,
+    subtitles,
+    cues,
+    trim,
+    duration,
+    hasAudio,
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -62,7 +101,8 @@ export default function Preview({
     let timeData: Uint8Array<ArrayBuffer> | null = null;
 
     const frame = () => {
-      const { settings, analyser, width, height, progressBar, trim, duration, hasAudio } = live.current;
+      const { settings, analyser, width, height, progressBar, subtitles, cues, trim, duration, hasAudio } =
+        live.current;
       if (bgCacheRef.current && bgCacheRef.current.width === width && bgCacheRef.current.height === height) {
         ctx.drawImage(bgCacheRef.current, 0, 0);
       } else {
@@ -97,13 +137,21 @@ export default function Preview({
 
       drawVisualizer(ctx, width, height, values, settings);
 
+      const currentTime = audioEl ? audioEl.currentTime : 0;
+
       if (progressBar.enabled) {
         const clipStart = trim.startSec;
         const clipEnd = trim.endSec ?? duration;
         const span = Math.max(0.001, clipEnd - clipStart);
-        const currentTime = audioEl ? audioEl.currentTime : 0;
         const prog = hasAudio && duration > 0 ? Math.max(0, Math.min(1, (currentTime - clipStart) / span)) : 0.35;
         drawProgressBar(ctx, width, height, prog, progressBar);
+      }
+
+      if (subtitles.enabled && cues.length > 0) {
+        const activeCue = findActiveCue(cues, currentTime);
+        if (activeCue) {
+          drawSubtitle(ctx, width, height, activeCue.text, subtitles);
+        }
       }
 
       raf = requestAnimationFrame(frame);

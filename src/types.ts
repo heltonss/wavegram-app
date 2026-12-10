@@ -80,9 +80,58 @@ export const DEFAULT_PROGRESS_BAR: ProgressBarSettings = {
   thickness: 8,
 };
 
+export type WatermarkPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export interface WatermarkSettings {
+  position: WatermarkPosition;
+  /** largura do logo relativa à largura do vídeo (0.05 a 0.35) */
+  scale: number;
+  /** opacidade 0.1 a 1 */
+  opacity: number;
+  /** margem proporcional ao menor lado do quadro (0.02 a 0.1) */
+  margin: number;
+}
+
+export const DEFAULT_WATERMARK: WatermarkSettings = {
+  position: 'top-right',
+  scale: 0.12,
+  opacity: 0.85,
+  margin: 0.04,
+};
+
+export interface SubtitleCue {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+export interface SubtitleSettings {
+  enabled: boolean;
+  color: string;
+  bgColor: string;
+  bgOpacity: number;
+  positionY: number;
+  fontScale: number;
+}
+
+export const DEFAULT_SUBTITLES: SubtitleSettings = {
+  enabled: true,
+  color: '#ffffff',
+  bgColor: '#000000',
+  bgOpacity: 0.65,
+  positionY: 0.72,
+  fontScale: 1,
+};
+
 export interface TrimRange {
   startSec: number;
   endSec: number | null;
+}
+
+export interface EncoderOption {
+  id: string;
+  label: string;
+  hardware: boolean;
 }
 
 export interface AudiogramPreset {
@@ -94,6 +143,50 @@ export interface AudiogramPreset {
   settings: VisualizerSettings;
   text: TextOverlaySettings;
   progressBar: ProgressBarSettings;
+}
+
+export interface AudiogramProjectData {
+  version: 1;
+  audioPath: string;
+  audioName: string;
+  imagePath: string;
+  imageName: string;
+  logoPath: string;
+  logoName: string;
+  aspect: AspectKey;
+  fit: ImageFit;
+  settings: VisualizerSettings;
+  text: TextOverlaySettings;
+  progressBar: ProgressBarSettings;
+  watermark: WatermarkSettings;
+  subtitles: SubtitleSettings;
+  cues: SubtitleCue[];
+  trim: TrimRange;
+  encoder: string;
+}
+
+export interface BatchQueueItem {
+  id: string;
+  label: string;
+  audioPath: string;
+  audioName: string;
+  durationSec: number;
+  image: HTMLImageElement | null;
+  logo: HTMLImageElement | null;
+  aspect: AspectKey;
+  fit: ImageFit;
+  settings: VisualizerSettings;
+  text: TextOverlaySettings;
+  progressBar: ProgressBarSettings;
+  watermark: WatermarkSettings;
+  subtitles: SubtitleSettings;
+  cues: SubtitleCue[];
+  trim: TrimRange;
+  encoder: string;
+  outputPath: string;
+  status: 'pending' | 'running' | 'done' | 'error' | 'canceled';
+  percent?: number;
+  error?: string;
 }
 
 export interface ExportProgress {

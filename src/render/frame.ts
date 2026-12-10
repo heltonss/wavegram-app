@@ -1,8 +1,11 @@
 import type {
   ImageFit,
   ProgressBarSettings,
+  SubtitleCue,
+  SubtitleSettings,
   TextOverlaySettings,
   VisualizerSettings,
+  WatermarkSettings,
 } from '../types';
 import { drawBars } from '../visualizers/bars';
 import { drawCircle } from '../visualizers/circle';
@@ -40,6 +43,31 @@ export function drawBackground(
   const dw = img.width * scale;
   const dh = img.height * scale;
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
+/** Desenha o logo / marca d'água estático em um dos cantos do quadro. */
+export function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  logo: HTMLImageElement | null,
+  wm: WatermarkSettings,
+): void {
+  if (!logo || logo.width === 0 || logo.height === 0) return;
+
+  const dw = w * wm.scale;
+  const dh = dw * (logo.height / logo.width);
+  const pad = Math.round(Math.min(w, h) * wm.margin);
+
+  const isRight = wm.position === 'top-right' || wm.position === 'bottom-right';
+  const isBottom = wm.position === 'bottom-left' || wm.position === 'bottom-right';
+  const x = isRight ? w - dw - pad : pad;
+  const y = isBottom ? h - dh - pad : pad;
+
+  ctx.save();
+  ctx.globalAlpha = wm.opacity;
+  ctx.drawImage(logo, x, y, dw, dh);
+  ctx.restore();
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -130,6 +158,80 @@ export function drawTextOverlay(
   ctx.restore();
 }
 
+/** Busca binária da legenda ativa no instante `timeSec` (em segundos do áudio original). */
+export function findActiveCue(cues: SubtitleCue[], timeSec: number): SubtitleCue | null {
+  let lo = 0;
+  let hi = cues.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const cue = cues[mid];
+    if (timeSec < cue.startSec) {
+      hi = mid - 1;
+    } else if (timeSec > cue.endSec) {
+      lo = mid + 1;
+    } else {
+      return cue;
+    }
+  }
+  return null;
+}
+
+/** Desenha uma legenda ativa centralizada com caixa semitransparente para legibilidade. */
+export function drawSubtitle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cueText: string,
+  sub: SubtitleSettings,
+): void {
+  const trimmed = cueText.trim();
+  if (!trimmed) return;
+
+  const base = Math.min(w, h);
+  const fontSize = Math.max(18, Math.round(base * 0.04 * sub.fontScale));
+  const lineHeight = fontSize * 1.24;
+  const maxW = w * 0.82;
+
+  ctx.save();
+  ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  const lines = wrapLines(ctx, trimmed, maxW).slice(0, 4);
+  if (lines.length === 0) {
+    ctx.restore();
+    return;
+  }
+
+  let widest = 0;
+  for (const line of lines) {
+    widest = Math.max(widest, ctx.measureText(line).width);
+  }
+
+  const padX = Math.round(fontSize * 0.55);
+  const padY = Math.round(fontSize * 0.35);
+  const boxW = Math.min(w * 0.92, widest + padX * 2);
+  const boxH = lines.length * lineHeight + padY * 2 - (lineHeight - fontSize);
+  const boxX = (w - boxW) / 2;
+  const boxY = Math.max(base * 0.03, Math.min(h - boxH - base * 0.03, h * sub.positionY - boxH / 2));
+
+  if (sub.bgOpacity > 0) {
+    ctx.globalAlpha = sub.bgOpacity;
+    ctx.fillStyle = sub.bgColor;
+    fillRoundedRect(ctx, boxX, boxY, boxW, boxH, Math.round(fontSize * 0.3));
+  }
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = sub.color;
+  let ty = boxY + padY;
+  for (const line of lines) {
+    ctx.fillText(line, w / 2, ty);
+    ty += lineHeight;
+  }
+
+  ctx.restore();
+}
+
 /** Desenha a barra de progresso do episódio/trecho. */
 export function drawProgressBar(
   ctx: CanvasRenderingContext2D,
@@ -183,8 +285,8 @@ function fillRoundedRect(
 }
 
 /**
- * Cria um canvas cacheado das camadas estáticas (fundo + título/subtítulo) para evitar
- * recalcular `blur` e quebra de texto em todos os quadros do preview ou da exportação.
+ * Cria um canvas cacheado das camadas estáticas (fundo + marca d'água + título/subtítulo)
+ * para evitar recalcular `blur` e quebra de texto em todos os quadros do preview ou da exportação.
  */
 export function createBackgroundCache(
   w: number,
@@ -192,6 +294,8 @@ export function createBackgroundCache(
   img: HTMLImageElement | null,
   fit: ImageFit,
   text?: TextOverlaySettings,
+  logo?: HTMLImageElement | null,
+  watermark?: WatermarkSettings,
 ): HTMLCanvasElement {
   const off = document.createElement('canvas');
   off.width = w;
@@ -199,6 +303,9 @@ export function createBackgroundCache(
   const octx = off.getContext('2d');
   if (octx) {
     drawBackground(octx, w, h, img, fit);
+    if (logo && watermark) {
+      drawWatermark(octx, w, h, logo, watermark);
+    }
     if (text) {
       drawTextOverlay(octx, w, h, text);
     }

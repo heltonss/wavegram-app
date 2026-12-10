@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createPcmFrameReader, probeAudioDuration } = require('./audioStream.cjs');
+const { detectAvailableEncoders, resolveEncoderArgs } = require('./encoders.cjs');
 
 function resolveFfmpegPath() {
   const raw = require('ffmpeg-static');
@@ -16,12 +17,29 @@ class ExportManager {
     this.active = null;
   }
 
-  async start({ audioPath, bgPngBytes, box, fps = 30, style = 'bars', startSec = 0, endSec = null, outputPath }) {
+  async getEncoders() {
+    const ffmpegPath = resolveFfmpegPath();
+    return detectAvailableEncoders(ffmpegPath);
+  }
+
+  async start({
+    audioPath,
+    bgPngBytes,
+    box,
+    fps = 30,
+    style = 'bars',
+    startSec = 0,
+    endSec = null,
+    encoder: encoderChoice = 'auto',
+    outputPath,
+  }) {
     if (this.active) {
       throw new Error('Já existe uma exportação em andamento.');
     }
 
     const ffmpegPath = resolveFfmpegPath();
+    const availableEncoders = await detectAvailableEncoders(ffmpegPath);
+    const { encoderId, args: videoCodecArgs } = resolveEncoderArgs(encoderChoice, availableEncoders);
     const probedDuration = await probeAudioDuration(ffmpegPath, audioPath);
     const safeStart = Math.max(0, Number(startSec) || 0);
     const safeEnd =
@@ -66,9 +84,7 @@ class ExportManager {
       '-filter_complex', `[0:v]loop=loop=-1:size=1:start=0,fps=${fps}[bg];[bg][1:v]overlay=${box.x}:${box.y}:shortest=1,format=yuv420p[v]`,
       '-map', '[v]',
       '-map', '2:a:0',
-      '-c:v', 'libx264',
-      '-preset', 'veryfast',
-      '-crf', '20',
+      ...videoCodecArgs,
       '-c:a', 'aac',
       '-b:a', '192k',
       '-movflags', '+faststart',
@@ -130,7 +146,7 @@ class ExportManager {
       },
     };
 
-    return { totalFrames, durationSec: clipDuration };
+    return { totalFrames, durationSec: clipDuration, encoderId };
   }
 
   async nextAudioBatch(count = 20) {
