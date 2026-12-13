@@ -20,13 +20,13 @@ jobs:
         include:
           - name: windows
             os: windows-latest
-            builder: npx electron-builder --win --x64
+            builder: npx electron-builder --win --x64 --publish never
           - name: macos
             os: macos-latest
-            builder: npx electron-builder --mac --arm64
+            builder: npx electron-builder --mac --arm64 --publish never
           - name: linux
             os: ubuntu-latest
-            builder: npx electron-builder --linux --x64
+            builder: npx electron-builder --linux --x64 --publish never
     steps:
       - uses: actions/checkout@v4
 
