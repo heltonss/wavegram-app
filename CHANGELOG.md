@@ -40,7 +40,8 @@ Primeira versão instalável do **WaveGram** — gerador de audiogramas
   "app danificado", rode `xattr -cr /Applications/WaveGram.app` no Terminal
   e abra o app novamente.
 - **Linux (x64):** `WaveGram-0.1.0-linux-x64.AppImage` (portável, só tornar
-  executável) ou `WaveGram-0.1.0-linux-x64.deb` (Debian/Ubuntu e derivados).
+  executável), `WaveGram-0.1.0-linux-x64.deb` (Debian/Ubuntu e derivados) ou
+  `WaveGram-0.1.0-linux-x64.rpm` (Fedora/RHEL e derivados).
 
 ### Notas
 

@@ -16,6 +16,7 @@ e confira o checksum no `SHA256SUMS.txt` anexado:
 | macOS (Apple Silicon) | `WaveGram-<versão>-macos-arm64.dmg` | Só chips Apple (M1+). Sem notarização: se bloquear, rode `xattr -cr /Applications/WaveGram.app` |
 | Linux (x64) | `WaveGram-<versão>-linux-x64.AppImage` | Portável: `chmod +x` e executar |
 | Linux (x64) | `WaveGram-<versão>-linux-x64.deb` | Debian/Ubuntu e derivados: `sudo apt install ./arquivo.deb` |
+| Linux (x64) | `WaveGram-<versão>-linux-x64.rpm` | Fedora/RHEL e derivados: `sudo dnf install ./arquivo.rpm` |
 
 > Versões sem auto-update: para atualizar, baixe o instalador da nova
 > versão na página de releases.
@@ -48,7 +49,7 @@ npm run start      # build web + abre o Electron
 ```bash
 npm run dist:win    # Windows NSIS (.exe) — requer Windows/Wine
 npm run dist:mac    # macOS DMG arm64 — requer macOS
-npm run dist:linux  # Linux AppImage + .deb
+npm run dist:linux  # Linux AppImage + .deb + .rpm
 ```
 
 Os instaladores de todas as plataformas são gerados automaticamente pelo

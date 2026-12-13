@@ -48,7 +48,7 @@
     },
     "linux": {
       "icon": "build/icon.png",
-      "target": ["AppImage", "deb"],
+      "target": ["AppImage", "deb", "rpm"],
       "category": "AudioVideo",
       "syncDesktopName": true,
       "maintainer": "Helton Souza <helton@heltonsouza.com.br>",
@@ -59,6 +59,9 @@
       "artifactName": "${productName}-${version}-linux-x64.${ext}"
     },
     "deb": {
+      "artifactName": "${productName}-${version}-linux-x64.${ext}"
+    },
+    "rpm": {
       "artifactName": "${productName}-${version}-linux-x64.${ext}"
     },
     "nsis": {

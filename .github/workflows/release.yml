@@ -53,6 +53,7 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.deb
+            release/*.rpm
           if-no-files-found: error
           retention-days: 7
 
@@ -76,7 +77,7 @@ jobs:
       - name: Gerar checksums SHA-256
         working-directory: release-assets
         run: |
-          sha256sum *.exe *.dmg *.AppImage *.deb > SHA256SUMS.txt
+          sha256sum *.exe *.dmg *.AppImage *.deb *.rpm > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Extrair notas da versão do CHANGELOG.md
@@ -107,4 +108,5 @@ jobs:
             release-assets/*.dmg
             release-assets/*.AppImage
             release-assets/*.deb
+            release-assets/*.rpm
             release-assets/SHA256SUMS.txt
