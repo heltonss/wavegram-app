@@ -1,5 +1,6 @@
 const { spawn } = require('child_process');
 const { AudioSpectrumExtractor } = require('./fft.cjs');
+const { codedError } = require('./errors.cjs');
 
 /**
  * Descobre a duração real do arquivo de áudio usando `ffmpeg -i` (sem exigir ffprobe).
@@ -91,7 +92,7 @@ function createPcmFrameReader(
 
   proc.on('close', (code) => {
     if (code !== 0 && code !== null && !proc.killed) {
-      streamError = new Error(stderrText.trim() || `FFmpeg decoder exited with code ${code}`);
+      streamError = codedError('ffmpegDecoderExited', stderrText.trim() || `exit code ${code}`);
     }
     streamEnded = true;
     notify();

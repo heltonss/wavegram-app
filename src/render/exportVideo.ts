@@ -14,6 +14,8 @@ import {
   type WatermarkSettings,
 } from '../types';
 import { spectrumToBars } from '../visualizers/bars';
+import { makeCodedError } from '../i18n/errors';
+import type { Locale } from '../i18n';
 import { pcmToWave } from '../visualizers/wave';
 import { createBackgroundCache, drawProgressBar, drawSubtitle, drawVisualizer, findActiveCue } from './frame';
 
@@ -76,7 +78,7 @@ function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(async (blob) => {
       if (!blob) {
-        reject(new Error('Falha ao serializar imagem de fundo.'));
+        reject(makeCodedError('bgSerializeFailed'));
         return;
       }
       const ab = await blob.arrayBuffer();
@@ -101,6 +103,7 @@ export async function exportWaveGramMp4(params: {
   cues: SubtitleCue[];
   trim: TrimRange;
   encoder: string;
+  locale?: Locale;
   explicitOutputPath?: string;
   fps?: number;
   signal?: AbortSignal;
@@ -108,14 +111,14 @@ export async function exportWaveGramMp4(params: {
 }): Promise<ExportResult> {
   const api = window.electronAPI;
   if (!api) {
-    throw new Error('Exportação disponível apenas no aplicativo Electron.');
+    throw makeCodedError('electronOnly');
   }
 
   const fps = params.fps ?? 30;
   const baseName = params.audioName.replace(/\.[^.]+$/, '') || 'wavegram';
   const outputPath =
     params.explicitOutputPath ??
-    (await api.chooseSavePath(`${baseName}-${params.aspect.replace(':', 'x')}.mp4`));
+    (await api.chooseSavePath(`${baseName}-${params.aspect.replace(':', 'x')}.mp4`, params.locale));
   if (!outputPath) {
     return { canceled: true };
   }
@@ -170,7 +173,7 @@ export async function exportWaveGramMp4(params: {
   const ctx = overlayCanvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
     await api.cancelExport();
-    throw new Error('Não foi possível criar contexto 2D para exportação.');
+    throw makeCodedError('canvasContextFailed');
   }
 
   let frameIndex = 0;

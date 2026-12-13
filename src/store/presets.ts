@@ -11,6 +11,7 @@ export const BUILTIN_PRESETS: WaveGramPreset[] = [
   {
     id: 'builtin-youtube-16-9',
     name: 'YouTube Podcast (16:9)',
+    nameKey: 'presets.nameYoutube',
     builtIn: true,
     aspect: '16:9',
     fit: 'cover',
@@ -21,6 +22,7 @@ export const BUILTIN_PRESETS: WaveGramPreset[] = [
   {
     id: 'builtin-shorts-9-16',
     name: 'Shorts / Corte (9:16)',
+    nameKey: 'presets.nameShorts',
     builtIn: true,
     aspect: '9:16',
     fit: 'blur',
@@ -48,6 +50,7 @@ export const BUILTIN_PRESETS: WaveGramPreset[] = [
   {
     id: 'builtin-square-circle',
     name: 'Quadrado Circular (1:1)',
+    nameKey: 'presets.nameSquare',
     builtIn: true,
     aspect: '1:1',
     fit: 'blur',

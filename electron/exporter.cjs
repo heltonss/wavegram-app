@@ -4,10 +4,11 @@ const os = require('os');
 const path = require('path');
 const { createPcmFrameReader, probeAudioDuration } = require('./audioStream.cjs');
 const { detectAvailableEncoders, resolveEncoderArgs } = require('./encoders.cjs');
+const { codedError } = require('./errors.cjs');
 
 function resolveFfmpegPath() {
   const raw = require('ffmpeg-static');
-  if (!raw) throw new Error('Binário do FFmpeg não encontrado (ffmpeg-static).');
+  if (!raw) throw codedError('ffmpegNotFound', 'ffmpeg-static');
   const unpacked = raw.replace('app.asar', 'app.asar.unpacked');
   return fs.existsSync(unpacked) ? unpacked : raw;
 }
@@ -34,7 +35,7 @@ class ExportManager {
     outputPath,
   }) {
     if (this.active) {
-      throw new Error('Já existe uma exportação em andamento.');
+      throw codedError('exportInProgress');
     }
 
     const ffmpegPath = resolveFfmpegPath();
@@ -99,7 +100,7 @@ class ExportManager {
 
     const closePromise = new Promise((resolve, reject) => {
       encoder.on('error', (err) => {
-        encoderError = err;
+        encoderError = codedError('ffmpegExited', err.message);
         encoderDone = true;
         reject(err);
       });
@@ -113,7 +114,7 @@ class ExportManager {
           resolve({ outputPath });
         } else {
           const tail = stderr.trim().split('\n').slice(-6).join('\n');
-          reject(new Error(tail || `FFmpeg encerrou com código ${code}`));
+          reject(codedError('ffmpegExited', tail || `exit code ${code}`));
         }
       });
     });
@@ -151,7 +152,7 @@ class ExportManager {
 
   async nextAudioBatch(count = 20) {
     const job = this.active;
-    if (!job) throw new Error('Nenhuma exportação ativa.');
+    if (!job) throw codedError('noActiveExport');
     if (job.canceled) return { done: true, frames: [] };
     if (job.error) throw job.error;
     return job.reader.readBatch(count);
@@ -159,10 +160,10 @@ class ExportManager {
 
   writeFrame(rgbaBytes) {
     const job = this.active;
-    if (!job) return Promise.reject(new Error('Nenhuma exportação ativa.'));
+    if (!job) return Promise.reject(codedError('noActiveExport'));
     if (job.canceled) return Promise.resolve();
     if (job.error) return Promise.reject(job.error);
-    if (job.done) return Promise.reject(new Error('FFmpeg encerrou inesperadamente.'));
+    if (job.done) return Promise.reject(codedError('ffmpegEndedUnexpectedly'));
 
     const buf = Buffer.isBuffer(rgbaBytes)
       ? rgbaBytes
@@ -184,7 +185,7 @@ class ExportManager {
         const onClose = () => {
           cleanup();
           if (job.canceled) resolve();
-          else reject(job.error || new Error('FFmpeg encerrou durante a gravação.'));
+          else reject(job.error || codedError('ffmpegEndedDuringWrite'));
         };
         const cleanup = () => {
           job.encoder.stdin.off('drain', onDrain);
@@ -222,13 +223,13 @@ class ExportManager {
     try {
       await job.closePromise;
     } catch {
-      // ignora erro de processo abortado
+      // ignore aborted-process error
     }
     await this.cleanupTemp(job);
     try {
       await fs.promises.unlink(job.outputPath);
     } catch {
-      // ignora se ainda não existia
+      // ignore if it did not exist yet
     }
     this.active = null;
   }
@@ -237,7 +238,7 @@ class ExportManager {
     try {
       await fs.promises.unlink(job.tempBgPath);
     } catch {
-      // ignora
+      // ignore
     }
   }
 }

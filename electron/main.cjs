@@ -4,6 +4,8 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { ExportManager } = require('./exporter.cjs');
 const { parseSrt, transcribeWithApi, transcribeWithLocalWhisper } = require('./subtitles.cjs');
+const { dialogStrings } = require('./strings.cjs');
+const { handleIpc } = require('./errors.cjs');
 
 const isDev = process.argv.includes('--dev');
 const exportManager = new ExportManager();
@@ -48,93 +50,108 @@ function createWindow() {
   });
 }
 
-ipcMain.handle('export:get-encoders', () => exportManager.getEncoders());
+ipcMain.handle('export:get-encoders', () => handleIpc(() => exportManager.getEncoders()));
 
-ipcMain.handle('export:choose-save-path', async (_event, defaultName) => {
-  const res = await dialog.showSaveDialog({
-    title: 'Exportar MP4',
-    defaultPath: defaultName || 'wavegram.mp4',
-    filters: [{ name: 'Vídeo MP4', extensions: ['mp4'] }],
-  });
-  return res.canceled ? null : res.filePath;
-});
-
-ipcMain.handle('export:choose-folder', async () => {
-  const res = await dialog.showOpenDialog({
-    title: 'Escolher pasta de saída do lote',
-    properties: ['openDirectory', 'createDirectory'],
-  });
-  return res.canceled ? null : res.filePaths[0] || null;
-});
-
-ipcMain.handle('export:start', (_event, payload) => exportManager.start(payload));
-ipcMain.handle('export:next-batch', (_event, count) => exportManager.nextAudioBatch(count));
-ipcMain.handle('export:write-frame', (_event, rgbaBytes) => exportManager.writeFrame(rgbaBytes));
-ipcMain.handle('export:finish', () => exportManager.finish());
-ipcMain.handle('export:cancel', () => exportManager.cancel());
-
-ipcMain.handle('project:save', async (_event, { filePath, data }) => {
-  let target = filePath;
-  if (!target) {
-    const base = (data?.audioName || 'projeto').replace(/\.[^.]+$/, '');
+ipcMain.handle('export:choose-save-path', (_event, defaultName, locale) =>
+  handleIpc(async () => {
+    const s = dialogStrings(locale);
     const res = await dialog.showSaveDialog({
-      title: 'Salvar projeto',
-      defaultPath: `${base}.wavegram.json`,
-      filters: [{ name: 'Projeto WaveGram', extensions: ['json'] }],
+      title: s.exportMp4Title,
+      defaultPath: defaultName || 'wavegram.mp4',
+      filters: [{ name: s.mp4Filter, extensions: ['mp4'] }],
     });
-    if (res.canceled || !res.filePath) return null;
-    target = res.filePath;
-  }
-  await fs.promises.writeFile(target, JSON.stringify(data, null, 2), 'utf8');
-  return target;
-});
+    return res.canceled ? null : res.filePath;
+  }),
+);
 
-ipcMain.handle('project:open', async () => {
-  const res = await dialog.showOpenDialog({
-    title: 'Abrir projeto',
-    properties: ['openFile'],
-    filters: [{ name: 'Projeto WaveGram', extensions: ['json'] }],
-  });
-  if (res.canceled || !res.filePaths[0]) return null;
+ipcMain.handle('export:choose-folder', (_event, locale) =>
+  handleIpc(async () => {
+    const s = dialogStrings(locale);
+    const res = await dialog.showOpenDialog({
+      title: s.chooseFolderTitle,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return res.canceled ? null : res.filePaths[0] || null;
+  }),
+);
 
-  const filePath = res.filePaths[0];
-  const raw = await fs.promises.readFile(filePath, 'utf8');
-  const project = JSON.parse(raw);
+ipcMain.handle('export:start', (_event, payload) => handleIpc(() => exportManager.start(payload)));
+ipcMain.handle('export:next-batch', (_event, count) => handleIpc(() => exportManager.nextAudioBatch(count)));
+ipcMain.handle('export:write-frame', (_event, rgbaBytes) => handleIpc(() => exportManager.writeFrame(rgbaBytes)));
+ipcMain.handle('export:finish', () => handleIpc(() => exportManager.finish()));
+ipcMain.handle('export:cancel', () => handleIpc(() => exportManager.cancel()));
 
-  const readOptionalBytes = async (p) => {
-    if (!p) return null;
-    try {
-      const buf = await fs.promises.readFile(p);
-      return new Uint8Array(buf);
-    } catch {
-      return null;
+ipcMain.handle('project:save', (_event, { filePath, data, locale }) =>
+  handleIpc(async () => {
+    const s = dialogStrings(locale);
+    let target = filePath;
+    if (!target) {
+      const base = (data?.audioName || s.defaultProjectBase).replace(/\.[^.]+$/, '');
+      const res = await dialog.showSaveDialog({
+        title: s.saveProjectTitle,
+        defaultPath: `${base}.wavegram.json`,
+        filters: [{ name: s.projectFilter, extensions: ['json'] }],
+      });
+      if (res.canceled || !res.filePath) return null;
+      target = res.filePath;
     }
-  };
+    await fs.promises.writeFile(target, JSON.stringify(data, null, 2), 'utf8');
+    return target;
+  }),
+);
 
-  const audioExists = Boolean(project.audioPath && fs.existsSync(project.audioPath));
-  const imageBytes = await readOptionalBytes(project.imagePath);
-  const logoBytes = await readOptionalBytes(project.logoPath);
+ipcMain.handle('project:open', (_event, locale) =>
+  handleIpc(async () => {
+    const s = dialogStrings(locale);
+    const res = await dialog.showOpenDialog({
+      title: s.openProjectTitle,
+      properties: ['openFile'],
+      filters: [{ name: s.projectFilter, extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
 
-  return { filePath, project, audioExists, imageBytes, logoBytes };
-});
+    const filePath = res.filePaths[0];
+    const raw = await fs.promises.readFile(filePath, 'utf8');
+    const project = JSON.parse(raw);
 
-ipcMain.handle('subtitles:import-srt', async () => {
-  const res = await dialog.showOpenDialog({
-    title: 'Importar legendas (.srt)',
-    properties: ['openFile'],
-    filters: [{ name: 'Legendas SRT', extensions: ['srt'] }],
-  });
-  if (res.canceled || !res.filePaths[0]) return null;
-  const content = await fs.promises.readFile(res.filePaths[0], 'utf8');
-  return parseSrt(content, 0);
-});
+    const readOptionalBytes = async (p) => {
+      if (!p) return null;
+      try {
+        const buf = await fs.promises.readFile(p);
+        return new Uint8Array(buf);
+      } catch {
+        return null;
+      }
+    };
+
+    const audioExists = Boolean(project.audioPath && fs.existsSync(project.audioPath));
+    const imageBytes = await readOptionalBytes(project.imagePath);
+    const logoBytes = await readOptionalBytes(project.logoPath);
+
+    return { filePath, project, audioExists, imageBytes, logoBytes };
+  }),
+);
+
+ipcMain.handle('subtitles:import-srt', (_event, locale) =>
+  handleIpc(async () => {
+    const s = dialogStrings(locale);
+    const res = await dialog.showOpenDialog({
+      title: s.importSrtTitle,
+      properties: ['openFile'],
+      filters: [{ name: s.srtFilter, extensions: ['srt'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const content = await fs.promises.readFile(res.filePaths[0], 'utf8');
+    return parseSrt(content, 0);
+  }),
+);
 
 ipcMain.handle('subtitles:transcribe-api', (_event, payload) =>
-  transcribeWithApi(resolveFfmpegPath(), payload),
+  handleIpc(() => transcribeWithApi(resolveFfmpegPath(), payload)),
 );
 
 ipcMain.handle('subtitles:transcribe-local', (_event, payload) =>
-  transcribeWithLocalWhisper(resolveFfmpegPath(), payload),
+  handleIpc(() => transcribeWithLocalWhisper(resolveFfmpegPath(), payload)),
 );
 
 app.whenReady().then(() => {

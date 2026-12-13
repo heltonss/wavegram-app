@@ -1,9 +1,11 @@
+import type { MessageKey } from './i18n/locales/en';
+
 export type AspectKey = '16:9' | '9:16' | '1:1';
 
-export const ASPECTS: Record<AspectKey, { width: number; height: number; label: string }> = {
-  '16:9': { width: 1920, height: 1080, label: 'YouTube (16:9)' },
-  '9:16': { width: 1080, height: 1920, label: 'Shorts / Reels (9:16)' },
-  '1:1': { width: 1080, height: 1080, label: 'Quadrado (1:1)' },
+export const ASPECTS: Record<AspectKey, { width: number; height: number; labelKey: MessageKey }> = {
+  '16:9': { width: 1920, height: 1080, labelKey: 'aspect.16x9' },
+  '9:16': { width: 1080, height: 1920, labelKey: 'aspect.9x16' },
+  '1:1': { width: 1080, height: 1080, labelKey: 'aspect.1x1' },
 };
 
 export type ImageFit = 'cover' | 'contain' | 'blur';
@@ -137,6 +139,8 @@ export interface EncoderOption {
 export interface WaveGramPreset {
   id: string;
   name: string;
+  /** Built-in presets only: translated at display time (custom names are user data). */
+  nameKey?: MessageKey;
   builtIn?: boolean;
   aspect: AspectKey;
   fit: ImageFit;
@@ -187,6 +191,8 @@ export interface BatchQueueItem {
   status: 'pending' | 'running' | 'done' | 'error' | 'canceled';
   percent?: number;
   error?: string;
+  errorCode?: string;
+  errorDetail?: string;
 }
 
 export interface ExportProgress {

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Preview from './Preview';
 import wavegramLogoUrl from './assets/logo.svg';
 import { exportWaveGramMp4 } from './render/exportVideo';
+import { useTranslation, type Locale } from './i18n';
+import { ERROR_KEY_BY_CODE, makeCodedError, parseCodedError } from './i18n/errors';
+import type { MessageKey } from './i18n/locales/en';
 import { deleteCustomPreset, loadSavedPresets, saveCustomPreset } from './store/presets';
 import {
   ASPECTS,
@@ -26,6 +29,13 @@ import {
   type WatermarkPosition,
   type WatermarkSettings,
 } from './types';
+
+type StatusMessage = {
+  kind: 'ok' | 'err';
+  key: MessageKey;
+  params?: Record<string, string | number>;
+  detail?: string;
+};
 
 function formatTime(sec: number): string {
   if (!isFinite(sec) || sec < 0) return '0:00';
@@ -57,13 +67,14 @@ function bytesToImage(bytes: Uint8Array): Promise<{ img: HTMLImageElement; url: 
     img.onload = () => resolve({ img, url });
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Falha ao carregar imagem.'));
+      reject(makeCodedError('imageLoadFailed'));
     };
     img.src = url;
   });
 }
 
 export default function App() {
+  const { locale, setLocale, t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -110,7 +121,7 @@ export default function App() {
   const [whisperApiKey, setWhisperApiKey] = useState('');
   const [whisperModel, setWhisperModel] = useState('whisper-1');
   const [whisperBin, setWhisperBin] = useState('whisper');
-  const [whisperLang, setWhisperLang] = useState('pt');
+  const [whisperLang, setWhisperLang] = useState(() => (locale === 'pt-BR' ? 'pt' : 'en'));
   const [transcribing, setTranscribing] = useState(false);
 
   // Encoders GPU / CPU
@@ -131,12 +142,48 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [runningBatch, setRunningBatch] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
-  const [exportStatus, setExportStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [exportStatus, setExportStatus] = useState<StatusMessage | null>(null);
   const [queue, setQueue] = useState<BatchQueueItem[]>([]);
 
   trimRef.current = trim;
 
   const busy = exporting || runningBatch || transcribing;
+
+  const statusFromError = (fallbackKey: MessageKey, err: unknown): StatusMessage => {
+    const coded = parseCodedError(err);
+    if (coded) {
+      const key = ERROR_KEY_BY_CODE[coded.code];
+      if (key) {
+        return {
+          kind: 'err',
+          key,
+          params: { detail: coded.detail ?? '', name: coded.detail ?? '' },
+          detail: coded.detail,
+        };
+      }
+    }
+    return {
+      kind: 'err',
+      key: fallbackKey,
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  };
+
+  const renderStatus = (status: StatusMessage): string => {
+    const base = t(status.key, status.params);
+    return status.detail && !base.includes(status.detail) ? `${base}: ${status.detail}` : base;
+  };
+
+  const queueErrorText = (item: BatchQueueItem): string => {
+    const codedKey = item.errorCode ? ERROR_KEY_BY_CODE[item.errorCode] : undefined;
+    if (codedKey) {
+      const base = t(codedKey, { detail: item.errorDetail ?? '', name: item.errorDetail ?? '' });
+      return item.errorDetail && !base.includes(item.errorDetail)
+        ? `${base}: ${item.errorDetail}`
+        : base;
+    }
+    return item.error || t('errors.generic');
+  };
 
   const patch = useCallback(
     <K extends keyof VisualizerSettings>(key: K, value: VisualizerSettings[K]) =>
@@ -385,6 +432,7 @@ export default function App() {
     if (!api) return;
     try {
       const savedPath = await api.saveProject({
+        locale,
         filePath: saveAs ? null : projectFilePath,
         data: {
           version: 1,
@@ -408,10 +456,10 @@ export default function App() {
       });
       if (savedPath) {
         setProjectFilePath(savedPath);
-        setExportStatus({ kind: 'ok', text: `Projeto salvo: ${savedPath}` });
+        setExportStatus({ kind: 'ok', key: 'status.projectSaved', params: { path: savedPath } });
       }
     } catch (err) {
-      setExportStatus({ kind: 'err', text: `Erro ao salvar projeto: ${err instanceof Error ? err.message : err}` });
+      setExportStatus(statusFromError('status.projectSaveError', err));
     }
   };
 
@@ -419,7 +467,7 @@ export default function App() {
     const api = window.electronAPI;
     if (!api) return;
     try {
-      const opened = await api.openProject();
+      const opened = await api.openProject(locale);
       if (!opened) return;
       const { filePath, project, audioExists, imageBytes, logoBytes } = opened;
 
@@ -443,7 +491,7 @@ export default function App() {
         const loaded = await bytesToImage(imageBytes);
         setImage(loaded.img);
         setImageUrl(loaded.url);
-        setImageName(project.imageName || 'imagem');
+        setImageName(project.imageName || (locale === 'pt-BR' ? 'imagem' : 'image'));
         setImagePath(project.imagePath || '');
       } else {
         setImage(null);
@@ -472,25 +520,24 @@ export default function App() {
         const mediaUrl = `wavegram-media://local?path=${encodeURIComponent(project.audioPath)}`;
         setAudioUrl(mediaUrl);
         setAudioPath(project.audioPath);
-        setAudioName(project.audioName || 'áudio');
+        setAudioName(project.audioName || (locale === 'pt-BR' ? 'áudio' : 'audio'));
         setTime(0);
         el.src = mediaUrl;
         el.load();
-        setExportStatus({ kind: 'ok', text: `Projeto aberto: ${filePath}` });
+        setExportStatus({ kind: 'ok', key: 'status.projectOpened', params: { path: filePath } });
       } else {
         setAudioUrl(null);
         setAudioPath('');
         setAudioName('');
         setDuration(0);
-        setExportStatus({
-          kind: 'err',
-          text: project.audioPath
-            ? `Projeto aberto, mas o áudio não foi encontrado em: ${project.audioPath}`
-            : `Projeto aberto: ${filePath}`,
-        });
+        setExportStatus(
+          project.audioPath
+            ? { kind: 'err', key: 'status.projectOpenedAudioMissing', params: { path: project.audioPath } }
+            : { kind: 'ok', key: 'status.projectOpened', params: { path: filePath } },
+        );
       }
     } catch (err) {
-      setExportStatus({ kind: 'err', text: `Erro ao abrir projeto: ${err instanceof Error ? err.message : err}` });
+      setExportStatus(statusFromError('status.projectOpenError', err));
     }
   };
 
@@ -499,13 +546,17 @@ export default function App() {
     const api = window.electronAPI;
     if (!api) return;
     try {
-      const imported = await api.importSrt();
+      const imported = await api.importSrt(locale);
       if (!imported) return;
       setCues(imported);
       patchSub('enabled', true);
-      setExportStatus({ kind: 'ok', text: `${imported.length} legendas importadas.` });
+      setExportStatus({
+        kind: 'ok',
+        key: imported.length === 1 ? 'status.subtitlesImportedOne' : 'status.subtitlesImportedOther',
+        params: { count: imported.length },
+      });
     } catch (err) {
-      setExportStatus({ kind: 'err', text: `Erro ao importar .srt: ${err instanceof Error ? err.message : err}` });
+      setExportStatus(statusFromError('status.srtImportError', err));
     }
   };
 
@@ -537,9 +588,13 @@ export default function App() {
       setCues(generated);
       patchSub('enabled', true);
       setShowWhisper(false);
-      setExportStatus({ kind: 'ok', text: `Legendas geradas com sucesso (${generated.length} trechos).` });
+      setExportStatus({
+        kind: 'ok',
+        key: generated.length === 1 ? 'status.whisperSuccessOne' : 'status.whisperSuccessOther',
+        params: { count: generated.length },
+      });
     } catch (err) {
-      setExportStatus({ kind: 'err', text: `Erro na transcrição: ${err instanceof Error ? err.message : err}` });
+      setExportStatus(statusFromError('status.transcriptionError', err));
     } finally {
       setTranscribing(false);
     }
@@ -583,19 +638,19 @@ export default function App() {
         cues,
         trim,
         encoder,
+        locale,
         fps: 30,
         signal: controller.signal,
         onProgress: setProgress,
       });
 
       if (res.canceled) {
-        setExportStatus({ kind: 'err', text: 'Exportação cancelada.' });
+        setExportStatus({ kind: 'err', key: 'status.exportCanceled' });
       } else if (res.outputPath) {
-        setExportStatus({ kind: 'ok', text: `Salvo em: ${res.outputPath}` });
+        setExportStatus({ kind: 'ok', key: 'status.exportedTo', params: { path: res.outputPath } });
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setExportStatus({ kind: 'err', text: `Erro na exportação: ${msg}` });
+      setExportStatus(statusFromError('status.exportError', err));
     } finally {
       abortRef.current = null;
       setExporting(false);
@@ -613,7 +668,7 @@ export default function App() {
     const api = window.electronAPI;
     if (!api || !audioPath) return;
     const baseName = audioName.replace(/\.[^.]+$/, '') || 'wavegram';
-    const outPath = await api.chooseSavePath(`${baseName}-${aspect.replace(':', 'x')}.mp4`);
+    const outPath = await api.chooseSavePath(`${baseName}-${aspect.replace(':', 'x')}.mp4`, locale);
     if (!outPath) return;
 
     const item: BatchQueueItem = {
@@ -681,6 +736,7 @@ export default function App() {
             cues: item.cues,
             trim: item.trim,
             encoder: item.encoder,
+            locale,
             explicitOutputPath: item.outputPath,
             fps: 30,
             signal: controller.signal,
@@ -700,16 +756,21 @@ export default function App() {
             ),
           );
         } catch (err) {
+          const coded = parseCodedError(err);
           const msg = err instanceof Error ? err.message : String(err);
           setQueue((prev) =>
-            prev.map((q) => (q.id === item.id ? { ...q, status: 'error', error: msg } : q)),
+            prev.map((q) =>
+              q.id === item.id
+                ? { ...q, status: 'error', error: msg, errorCode: coded?.code, errorDetail: coded?.detail }
+                : q,
+            ),
           );
         }
       }
 
       setExportStatus({
         kind: batchAbortRef.current ? 'err' : 'ok',
-        text: batchAbortRef.current ? 'Fila cancelada.' : 'Fila de exportação concluída.',
+        key: batchAbortRef.current ? 'status.batchCanceled' : 'status.batchDone',
       });
     } finally {
       abortRef.current = null;
@@ -735,26 +796,38 @@ export default function App() {
           </div>
           <div className="proj-actions">
             <button className="mini-btn" disabled={busy} onClick={onOpenProject}>
-              Abrir
+              {t('common.open')}
             </button>
             <button className="mini-btn" disabled={busy} onClick={() => onSaveProject(false)}>
-              Salvar
+              {t('common.save')}
             </button>
           </div>
         </div>
+        <div className="lang-row">
+          <label htmlFor="ui-locale">Language</label>
+          <select
+            id="ui-locale"
+            className="lang-select"
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as Locale)}
+          >
+            <option value="en">English</option>
+            <option value="pt-BR">Português (Brasil)</option>
+          </select>
+        </div>
 
         <section>
-          <h2>Presets</h2>
+          <h2>{t('presets.title')}</h2>
           <div className="row">
             <select value={selectedPresetId} disabled={busy} onChange={(e) => applyPreset(e.target.value)}>
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {p.nameKey ? t(p.nameKey) : p.name}
                 </option>
               ))}
             </select>
             {selectedPreset && !selectedPreset.builtIn && (
-              <button className="mini-btn danger" disabled={busy} onClick={onDeletePreset} title="Excluir preset">
+              <button className="mini-btn danger" disabled={busy} onClick={onDeletePreset} title={t('common.deletePreset')}>
                 ✕
               </button>
             )}
@@ -763,21 +836,21 @@ export default function App() {
             <input
               type="text"
               className="text-input"
-              placeholder="Nome do novo preset…"
+              placeholder={t('presets.newNamePlaceholder')}
               value={newPresetName}
               disabled={busy}
               onChange={(e) => setNewPresetName(e.target.value)}
             />
             <button className="mini-btn" disabled={busy || !newPresetName.trim()} onClick={onSavePreset}>
-              Salvar
+              {t('common.save')}
             </button>
           </div>
         </section>
 
         <section>
-          <h2>1 · Áudio & Corte</h2>
+          <h2>{t('audio.section')}</h2>
           <label className={`file-btn ${busy ? 'disabled' : ''}`}>
-            {audioName || 'Escolher áudio…'}
+            {audioName || t('audio.choose')}
             <input
               type="file"
               accept="audio/*"
@@ -789,11 +862,11 @@ export default function App() {
           {duration > 0 && (
             <>
               <p className="hint">
-                Total: {formatTime(duration)} · Vídeo: {formatTime(clipDuration)}
+                {t('audio.totalVideo', { total: formatTime(duration), video: formatTime(clipDuration) })}
               </p>
               <div className="trim-grid">
                 <label>
-                  <span>Início</span>
+                  <span>{t('audio.start')}</span>
                   <div className="trim-input-wrap">
                     <input
                       type="text"
@@ -808,14 +881,14 @@ export default function App() {
                       className="mini-btn"
                       disabled={busy}
                       onClick={markStartFromPlayhead}
-                      title="Usar tempo atual do player"
+                      title={t('audio.useCurrentTime')}
                     >
-                      Atual
+                      {t('audio.current')}
                     </button>
                   </div>
                 </label>
                 <label>
-                  <span>Fim</span>
+                  <span>{t('audio.end')}</span>
                   <div className="trim-input-wrap">
                     <input
                       type="text"
@@ -830,16 +903,16 @@ export default function App() {
                       className="mini-btn"
                       disabled={busy}
                       onClick={markEndFromPlayhead}
-                      title="Usar tempo atual do player"
+                      title={t('audio.useCurrentTime')}
                     >
-                      Atual
+                      {t('audio.current')}
                     </button>
                   </div>
                 </label>
               </div>
               {(trim.startSec > 0 || trim.endSec !== null) && (
                 <button type="button" className="link-btn" disabled={busy} onClick={clearTrim}>
-                  Limpar corte (usar áudio completo)
+                  {t('audio.clearTrim')}
                 </button>
               )}
             </>
@@ -847,9 +920,9 @@ export default function App() {
         </section>
 
         <section>
-          <h2>2 · Imagem & Logo</h2>
+          <h2>{t('image.section')}</h2>
           <label className={`file-btn ${busy ? 'disabled' : ''}`}>
-            {imageName || 'Escolher imagem de fundo…'}
+            {imageName || t('image.chooseBackground')}
             <input
               type="file"
               accept="image/*"
@@ -859,17 +932,17 @@ export default function App() {
             />
           </label>
           <div className="row">
-            <span>Ajuste</span>
+            <span>{t('image.fit')}</span>
             <select value={fit} disabled={busy} onChange={(e) => setFit(e.target.value as ImageFit)}>
-              <option value="cover">Preencher (cover)</option>
-              <option value="contain">Conter (contain)</option>
-              <option value="blur">Desfoque + conter (blur)</option>
+              <option value="cover">{t('image.fitCover')}</option>
+              <option value="contain">{t('image.fitContain')}</option>
+              <option value="blur">{t('image.fitBlur')}</option>
             </select>
           </div>
 
           <div className="row mt-10">
             <label className={`file-btn compact ${busy ? 'disabled' : ''}`}>
-              {logoName || 'Logo / marca d’água…'}
+              {logoName || t('image.logoWatermark')}
               <input
                 type="file"
                 accept="image/*"
@@ -879,7 +952,7 @@ export default function App() {
               />
             </label>
             {logo && (
-              <button className="mini-btn danger" disabled={busy} onClick={clearLogo} title="Remover logo">
+              <button className="mini-btn danger" disabled={busy} onClick={clearLogo} title={t('common.removeLogo')}>
                 ✕
               </button>
             )}
@@ -887,20 +960,20 @@ export default function App() {
           {logo && (
             <>
               <div className="row">
-                <span>Posição do logo</span>
+                <span>{t('image.logoPosition')}</span>
                 <select
                   value={watermark.position}
                   disabled={busy}
                   onChange={(e) => patchWatermark('position', e.target.value as WatermarkPosition)}
                 >
-                  <option value="top-left">Superior esquerdo</option>
-                  <option value="top-right">Superior direito</option>
-                  <option value="bottom-left">Inferior esquerdo</option>
-                  <option value="bottom-right">Inferior direito</option>
+                  <option value="top-left">{t('image.posTopLeft')}</option>
+                  <option value="top-right">{t('image.posTopRight')}</option>
+                  <option value="bottom-left">{t('image.posBottomLeft')}</option>
+                  <option value="bottom-right">{t('image.posBottomRight')}</option>
                 </select>
               </div>
               <Slider
-                label="Tamanho"
+                label={t('image.size')}
                 min={0.05}
                 max={0.35}
                 step={0.01}
@@ -909,7 +982,7 @@ export default function App() {
                 onChange={(v) => patchWatermark('scale', v)}
               />
               <Slider
-                label="Opacidade"
+                label={t('image.opacity')}
                 min={0.1}
                 max={1}
                 step={0.05}
@@ -922,11 +995,11 @@ export default function App() {
         </section>
 
         <section>
-          <h2>3 · Texto & Progresso</h2>
+          <h2>{t('text.section')}</h2>
           <input
             type="text"
             className="text-input full"
-            placeholder="Título do episódio (opcional)"
+            placeholder={t('text.episodeTitlePlaceholder')}
             value={text.title}
             disabled={busy}
             onChange={(e) => patchText('title', e.target.value)}
@@ -934,7 +1007,7 @@ export default function App() {
           <input
             type="text"
             className="text-input full mt-8"
-            placeholder="Subtítulo / Podcast (opcional)"
+            placeholder={t('text.subtitlePlaceholder')}
             value={text.subtitle}
             disabled={busy}
             onChange={(e) => patchText('subtitle', e.target.value)}
@@ -942,7 +1015,7 @@ export default function App() {
           {(text.title || text.subtitle) && (
             <>
               <div className="row">
-                <span>Cor do texto</span>
+                <span>{t('text.textColor')}</span>
                 <input
                   type="color"
                   value={text.color}
@@ -951,19 +1024,19 @@ export default function App() {
                 />
               </div>
               <div className="row">
-                <span>Alinhamento</span>
+                <span>{t('text.alignment')}</span>
                 <select
                   value={text.align}
                   disabled={busy}
                   onChange={(e) => patchText('align', e.target.value as TextOverlaySettings['align'])}
                 >
-                  <option value="left">Esquerda</option>
-                  <option value="center">Centro</option>
-                  <option value="right">Direita</option>
+                  <option value="left">{t('text.alignLeft')}</option>
+                  <option value="center">{t('text.alignCenter')}</option>
+                  <option value="right">{t('text.alignRight')}</option>
                 </select>
               </div>
               <Slider
-                label="Posição Y"
+                label={t('text.positionY')}
                 min={0.08}
                 max={0.92}
                 step={0.01}
@@ -972,7 +1045,7 @@ export default function App() {
                 onChange={(v) => patchText('positionY', v)}
               />
               <Slider
-                label="Tamanho"
+                label={t('text.size')}
                 min={0.6}
                 max={2}
                 step={0.05}
@@ -981,7 +1054,7 @@ export default function App() {
                 onChange={(v) => patchText('fontScale', v)}
               />
               <label className="row check">
-                <span>Sombra no texto</span>
+                <span>{t('text.shadow')}</span>
                 <input
                   type="checkbox"
                   disabled={busy}
@@ -993,7 +1066,7 @@ export default function App() {
           )}
 
           <label className="row check">
-            <span>Barra de progresso</span>
+            <span>{t('text.progressBar')}</span>
             <input
               type="checkbox"
               disabled={busy}
@@ -1004,7 +1077,7 @@ export default function App() {
           {progressBar.enabled && (
             <>
               <div className="row">
-                <span>Cor da barra</span>
+                <span>{t('text.barColor')}</span>
                 <input
                   type="color"
                   value={progressBar.color}
@@ -1013,7 +1086,7 @@ export default function App() {
                 />
               </div>
               <Slider
-                label="Posição Y"
+                label={t('text.positionY')}
                 min={0.02}
                 max={0.98}
                 step={0.01}
@@ -1022,7 +1095,7 @@ export default function App() {
                 onChange={(v) => patchBar('positionY', v)}
               />
               <Slider
-                label="Largura"
+                label={t('text.width')}
                 min={0.3}
                 max={1}
                 step={0.02}
@@ -1031,7 +1104,7 @@ export default function App() {
                 onChange={(v) => patchBar('widthRatio', v)}
               />
               <Slider
-                label="Espessura"
+                label={t('text.thickness')}
                 min={4}
                 max={24}
                 step={1}
@@ -1044,31 +1117,31 @@ export default function App() {
         </section>
 
         <section>
-          <h2>4 · Legendas</h2>
+          <h2>{t('subtitles.section')}</h2>
           <div className="btn-pair">
             <button className="mini-btn" disabled={busy} onClick={onImportSrt}>
-              Importar .srt
+              {t('subtitles.importSrt')}
             </button>
             <button
               className="mini-btn"
               disabled={busy || !audioPath}
               onClick={() => setShowWhisper((v) => !v)}
             >
-              {transcribing ? 'Transcrevendo…' : 'Whisper IA'}
+              {transcribing ? t('subtitles.transcribing') : t('subtitles.whisperAi')}
             </button>
           </div>
 
           {showWhisper && (
             <div className="sub-card">
               <div className="row">
-                <span>Modo</span>
+                <span>{t('subtitles.mode')}</span>
                 <select
                   value={whisperMode}
                   disabled={busy}
                   onChange={(e) => setWhisperMode(e.target.value as 'api' | 'local')}
                 >
-                  <option value="api">API (OpenAI / Groq)</option>
-                  <option value="local">Whisper Local (CLI)</option>
+                  <option value="api">{t('subtitles.modeApi')}</option>
+                  <option value="local">{t('subtitles.modeLocal')}</option>
                 </select>
               </div>
               {whisperMode === 'api' ? (
@@ -1076,7 +1149,7 @@ export default function App() {
                   <input
                     type="text"
                     className="text-input full mt-8"
-                    placeholder="URL da API"
+                    placeholder={t('subtitles.apiUrlPlaceholder')}
                     value={whisperApiUrl}
                     disabled={busy}
                     onChange={(e) => setWhisperApiUrl(e.target.value)}
@@ -1084,7 +1157,7 @@ export default function App() {
                   <input
                     type="password"
                     className="text-input full mt-8"
-                    placeholder="API Key"
+                    placeholder={t('subtitles.apiKeyPlaceholder')}
                     value={whisperApiKey}
                     disabled={busy}
                     onChange={(e) => setWhisperApiKey(e.target.value)}
@@ -1094,7 +1167,7 @@ export default function App() {
                 <input
                   type="text"
                   className="text-input full mt-8"
-                  placeholder="Binário (whisper ou whisper-cli)"
+                  placeholder={t('subtitles.binaryPlaceholder')}
                   value={whisperBin}
                   disabled={busy}
                   onChange={(e) => setWhisperBin(e.target.value)}
@@ -1104,7 +1177,7 @@ export default function App() {
                 <input
                   type="text"
                   className="text-input"
-                  placeholder="Modelo (whisper-1 / base)"
+                  placeholder={t('subtitles.modelPlaceholder')}
                   value={whisperModel}
                   disabled={busy}
                   onChange={(e) => setWhisperModel(e.target.value)}
@@ -1112,7 +1185,7 @@ export default function App() {
                 <input
                   type="text"
                   className="text-input"
-                  placeholder="Idioma (pt)"
+                  placeholder={t('subtitles.languagePlaceholder')}
                   value={whisperLang}
                   disabled={busy}
                   onChange={(e) => setWhisperLang(e.target.value)}
@@ -1123,7 +1196,7 @@ export default function App() {
                 disabled={busy || !audioPath}
                 onClick={onTranscribeWhisper}
               >
-                {transcribing ? 'Gerando legendas…' : 'Gerar legendas do trecho'}
+                {transcribing ? t('subtitles.generating') : t('subtitles.generate')}
               </button>
             </div>
           )}
@@ -1132,14 +1205,14 @@ export default function App() {
             <>
               <div className="row">
                 <span className="hint" style={{ margin: 0 }}>
-                  {cues.length} legendas carregadas
+                  {t(cues.length === 1 ? 'subtitles.loadedOne' : 'subtitles.loadedOther', { count: cues.length })}
                 </span>
                 <button className="link-btn" style={{ margin: 0 }} disabled={busy} onClick={() => setCues([])}>
-                  Limpar
+                  {t('subtitles.clear')}
                 </button>
               </div>
               <label className="row check">
-                <span>Exibir legendas</span>
+                <span>{t('subtitles.show')}</span>
                 <input
                   type="checkbox"
                   disabled={busy}
@@ -1150,7 +1223,7 @@ export default function App() {
               {subtitles.enabled && (
                 <>
                   <div className="row">
-                    <span>Cor texto / fundo</span>
+                    <span>{t('subtitles.textBgColor')}</span>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <input
                         type="color"
@@ -1167,7 +1240,7 @@ export default function App() {
                     </div>
                   </div>
                   <Slider
-                    label="Posição Y"
+                    label={t('text.positionY')}
                     min={0.1}
                     max={0.92}
                     step={0.01}
@@ -1176,7 +1249,7 @@ export default function App() {
                     onChange={(v) => patchSub('positionY', v)}
                   />
                   <Slider
-                    label="Tamanho"
+                    label={t('text.size')}
                     min={0.6}
                     max={1.8}
                     step={0.05}
@@ -1185,7 +1258,7 @@ export default function App() {
                     onChange={(v) => patchSub('fontScale', v)}
                   />
                   <Slider
-                    label="Fundo"
+                    label={t('subtitles.background')}
                     min={0}
                     max={1}
                     step={0.05}
@@ -1200,33 +1273,33 @@ export default function App() {
         </section>
 
         <section>
-          <h2>5 · Animação</h2>
+          <h2>{t('animation.section')}</h2>
           <div className="row">
-            <span>Formato</span>
+            <span>{t('animation.format')}</span>
             <select value={aspect} disabled={busy} onChange={(e) => setAspect(e.target.value as AspectKey)}>
               {Object.entries(ASPECTS).map(([key, v]) => (
                 <option key={key} value={key}>
-                  {v.label}
+                  {t(v.labelKey)}
                 </option>
               ))}
             </select>
           </div>
           <div className="row">
-            <span>Estilo</span>
+            <span>{t('animation.style')}</span>
             <select
               value={settings.style}
               disabled={busy}
               onChange={(e) => patch('style', e.target.value as VisualizerStyle)}
             >
-              <option value="bars">Barras</option>
-              <option value="wave">Onda</option>
-              <option value="circle">Círculo</option>
-              <option value="line">Linha</option>
-              <option value="dots">Pontos</option>
+              <option value="bars">{t('animation.styleBars')}</option>
+              <option value="wave">{t('animation.styleWave')}</option>
+              <option value="circle">{t('animation.styleCircle')}</option>
+              <option value="line">{t('animation.styleLine')}</option>
+              <option value="dots">{t('animation.styleDots')}</option>
             </select>
           </div>
           <div className="row">
-            <span>Cor</span>
+            <span>{t('animation.color')}</span>
             <input
               type="color"
               value={settings.color}
@@ -1235,7 +1308,7 @@ export default function App() {
             />
           </div>
           <Slider
-            label={settings.style === 'wave' || settings.style === 'line' ? 'Pontos' : 'Barras'}
+            label={settings.style === 'wave' || settings.style === 'line' ? t('animation.points') : t('animation.bars')}
             min={16}
             max={96}
             step={1}
@@ -1244,7 +1317,7 @@ export default function App() {
             onChange={(v) => patch('barCount', v)}
           />
           <Slider
-            label="Sensibilidade"
+            label={t('animation.sensitivity')}
             min={0.5}
             max={3}
             step={0.1}
@@ -1253,7 +1326,7 @@ export default function App() {
             onChange={(v) => patch('sensitivity', v)}
           />
           <Slider
-            label="Posição vertical"
+            label={t('animation.verticalPosition')}
             min={0.1}
             max={0.9}
             step={0.01}
@@ -1262,7 +1335,7 @@ export default function App() {
             onChange={(v) => patch('positionY', v)}
           />
           <Slider
-            label="Largura"
+            label={t('text.width')}
             min={0.2}
             max={1}
             step={0.01}
@@ -1271,7 +1344,7 @@ export default function App() {
             onChange={(v) => patch('widthRatio', v)}
           />
           <Slider
-            label="Altura"
+            label={t('animation.height')}
             min={0.1}
             max={0.8}
             step={0.01}
@@ -1280,7 +1353,7 @@ export default function App() {
             onChange={(v) => patch('heightRatio', v)}
           />
           <Slider
-            label="Espessura"
+            label={t('text.thickness')}
             min={0.2}
             max={1}
             step={0.05}
@@ -1289,7 +1362,7 @@ export default function App() {
             onChange={(v) => patch('barFill', v)}
           />
           <label className="row check">
-            <span>Espelhado</span>
+            <span>{t('animation.mirrored')}</span>
             <input
               type="checkbox"
               disabled={busy}
@@ -1300,11 +1373,11 @@ export default function App() {
         </section>
 
         <section>
-          <h2>6 · Exportação & Lote</h2>
+          <h2>{t('export.section')}</h2>
           <div className="row">
-            <span>Encoder</span>
+            <span>{t('export.encoder')}</span>
             <select value={encoder} disabled={busy} onChange={(e) => setEncoder(e.target.value)}>
-              <option value="auto">Automático (GPU se disponível)</option>
+              <option value="auto">{t('export.encoderAuto')}</option>
               {encoders.map((enc) => (
                 <option key={enc.id} value={enc.id}>
                   {enc.label}
@@ -1320,17 +1393,17 @@ export default function App() {
               className="export-btn"
               disabled={!canExport}
               onClick={startExport}
-              title={!audioPath ? 'Escolha um arquivo de áudio para exportar' : 'Exportar vídeo MP4 (H.264 + AAC)'}
+              title={!audioPath ? t('export.noAudioTitle') : t('export.exportTitle')}
             >
-              Exportar MP4
+              {t('export.exportMp4')}
             </button>
             <button
               className="mini-btn"
               disabled={!canExport}
               onClick={addToQueue}
-              title="Adicionar configuração atual à fila em lote"
+              title={t('export.addToQueueTitle')}
             >
-              + Fila
+              {t('export.addToQueue')}
             </button>
           </div>
         ) : (
@@ -1339,19 +1412,23 @@ export default function App() {
               <div className="progress-fill" style={{ width: `${progress?.percent ?? 0}%` }} />
             </div>
             <p className="hint">
-              {progress?.phase === 'preparing' && 'Preparando FFmpeg…'}
+              {progress?.phase === 'preparing' && t('export.preparing')}
               {progress?.phase === 'rendering' &&
-                `${Math.round(progress.percent)}% · Quadro ${progress.frame}/${progress.totalFrames}`}
-              {progress?.phase === 'finalizing' && 'Finalizando arquivo MP4…'}
+                t('export.rendering', {
+                  percent: Math.round(progress.percent),
+                  frame: progress.frame,
+                  total: progress.totalFrames,
+                })}
+              {progress?.phase === 'finalizing' && t('export.finalizing')}
             </p>
             {progress && (
               <p className="hint">
-                Decorrido: {formatTime(progress.elapsedSec)}
-                {progress.etaSec !== null ? ` · Restante: ~${formatTime(progress.etaSec)}` : ''}
+                {t('export.elapsed', { time: formatTime(progress.elapsedSec) })}
+                {progress.etaSec !== null ? ` · ${t('export.remaining', { time: formatTime(progress.etaSec) })}` : ''}
               </p>
             )}
             <button className="cancel-btn" onClick={cancelExport}>
-              Cancelar exportação
+              {t('export.cancel')}
             </button>
           </div>
         )}
@@ -1359,14 +1436,14 @@ export default function App() {
         {queue.length > 0 && (
           <div className="queue-box">
             <div className="row" style={{ marginTop: 0 }}>
-              <strong style={{ fontSize: 12 }}>Fila em lote ({queue.length})</strong>
+              <strong style={{ fontSize: 12 }}>{t('export.batchQueue', { count: queue.length })}</strong>
               <button
                 className="link-btn"
                 style={{ margin: 0 }}
                 disabled={busy}
                 onClick={() => setQueue((prev) => prev.filter((q) => q.status === 'pending' || q.status === 'running'))}
               >
-                Limpar finalizados
+                {t('export.clearFinished')}
               </button>
             </div>
             <ul className="queue-list">
@@ -1376,11 +1453,11 @@ export default function App() {
                     <span className="queue-title">{item.label}</span>
                     <span className="hint" style={{ margin: 0 }}>
                       {item.aspect} ·{' '}
-                      {item.status === 'pending' && 'Pendente'}
-                      {item.status === 'running' && `Exportando ${item.percent ?? 0}%`}
-                      {item.status === 'done' && 'Concluído'}
-                      {item.status === 'canceled' && 'Cancelado'}
-                      {item.status === 'error' && `Erro: ${item.error || 'falha'}`}
+                      {item.status === 'pending' && t('export.statusPending')}
+                      {item.status === 'running' && t('export.statusRunning', { percent: item.percent ?? 0 })}
+                      {item.status === 'done' && t('export.statusDone')}
+                      {item.status === 'canceled' && t('export.statusCanceled')}
+                      {item.status === 'error' && t('export.statusError', { error: queueErrorText(item) })}
                     </span>
                   </div>
                   {item.status !== 'running' && (
@@ -1397,13 +1474,13 @@ export default function App() {
             </ul>
             {pendingCount > 0 && !runningBatch && (
               <button className="export-btn mt-8" disabled={busy} onClick={runBatchQueue}>
-                Exportar fila ({pendingCount})
+                {t('export.exportQueue', { count: pendingCount })}
               </button>
             )}
           </div>
         )}
 
-        {exportStatus && <p className={`export-status ${exportStatus.kind}`}>{exportStatus.text}</p>}
+        {exportStatus && <p className={`export-status ${exportStatus.kind}`}>{renderStatus(exportStatus)}</p>}
       </aside>
 
       <main className="stage">
@@ -1427,12 +1504,12 @@ export default function App() {
           />
         </div>
         <p className="hint">
-          Quadro de saída: {width}×{height} · 30 fps
+          {t('stage.outputFrame', { width, height })}
         </p>
 
         <div className="transport">
           <button onClick={togglePlay} disabled={!audioUrl || busy}>
-            {playing ? 'Pausar' : 'Tocar'}
+            {playing ? t('stage.pause') : t('stage.play')}
           </button>
           <span className="time">{formatTime(time)}</span>
           <input

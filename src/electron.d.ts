@@ -24,8 +24,8 @@ export interface OpenedProjectPayload {
 export interface ElectronAPI {
   getPathForFile: (file: File) => string;
   getEncoders: () => Promise<EncoderOption[]>;
-  chooseSavePath: (defaultName: string) => Promise<string | null>;
-  chooseOutputFolder: () => Promise<string | null>;
+  chooseSavePath: (defaultName: string, locale?: string) => Promise<string | null>;
+  chooseOutputFolder: (locale?: string) => Promise<string | null>;
   startExport: (payload: {
     audioPath: string;
     bgPngBytes: Uint8Array;
@@ -41,9 +41,9 @@ export interface ElectronAPI {
   writeExportFrame: (rgbaBytes: Uint8ClampedArray) => Promise<void>;
   finishExport: () => Promise<ExportResult>;
   cancelExport: () => Promise<void>;
-  saveProject: (payload: { filePath: string | null; data: WaveGramProjectData }) => Promise<string | null>;
-  openProject: () => Promise<OpenedProjectPayload | null>;
-  importSrt: () => Promise<SubtitleCue[] | null>;
+  saveProject: (payload: { filePath: string | null; data: WaveGramProjectData; locale?: string }) => Promise<string | null>;
+  openProject: (locale?: string) => Promise<OpenedProjectPayload | null>;
+  importSrt: (locale?: string) => Promise<SubtitleCue[] | null>;
   transcribeApi: (payload: {
     audioPath: string;
     startSec: number;

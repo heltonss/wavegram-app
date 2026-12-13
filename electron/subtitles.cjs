@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { probeAudioDuration } = require('./audioStream.cjs');
+const { codedError } = require('./errors.cjs');
 
 function parseSrtTimestamp(ts) {
   const m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(ts.trim());
@@ -43,7 +44,7 @@ function runFfmpegExtract(ffmpegPath, args) {
     proc.on('error', reject);
     proc.on('close', (code) => {
       if (code === 0) resolve();
-      else reject(new Error(stderr.trim().split('\n').slice(-4).join('\n') || `FFmpeg exited ${code}`));
+      else reject(codedError('ffmpegExtractFailed', stderr.trim().split('\n').slice(-4).join('\n') || `exit code ${code}`));
     });
   });
 }
@@ -52,7 +53,7 @@ function runCommand(cmd, args) {
   return new Promise((resolve, reject) => {
     execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
-        const wrapped = new Error((stderr || stdout || err.message).trim());
+        const wrapped = codedError('whisperCommandFailed', (stderr || stdout || err.message).trim());
         wrapped.code = err.code;
         reject(wrapped);
       } else {
@@ -91,13 +92,13 @@ function splitLongSegment(startSec, endSec, rawText) {
  */
 async function transcribeWithApi(ffmpegPath, { audioPath, startSec = 0, endSec = null, apiUrl, apiKey, model, language }) {
   if (!apiKey || !apiKey.trim()) {
-    throw new Error('Informe a chave de API (API Key) para transcrição.');
+    throw codedError('apiKeyRequired');
   }
   const probed = await probeAudioDuration(ffmpegPath, audioPath);
   const safeStart = Math.max(0, Number(startSec) || 0);
   const safeEnd = endSec !== null && endSec !== undefined ? Number(endSec) : probed;
   if (!safeEnd || safeEnd <= safeStart) {
-    throw new Error('Não foi possível determinar a duração do áudio para transcrição.');
+    throw codedError('audioDurationUnknown');
   }
 
   const chunkDuration = 1800; // 30 minutos por envio
@@ -141,7 +142,7 @@ async function transcribeWithApi(ffmpegPath, { audioPath, startSec = 0, endSec =
 
       if (!resp.ok) {
         const errBody = await resp.text().catch(() => '');
-        throw new Error(`API retornou ${resp.status}: ${errBody.slice(0, 300)}`);
+        throw codedError('apiStatus', `${resp.status}: ${errBody.slice(0, 300)}`);
       }
 
       const data = await resp.json();
@@ -191,7 +192,7 @@ async function transcribeWithLocalWhisper(
 
     if (isWhisperCpp) {
       if (!model || !model.trim()) {
-        throw new Error('Informe o caminho do modelo .bin para o whisper.cpp.');
+        throw codedError('whisperModelRequired');
       }
       const outPrefix = path.join(tmpDir, 'out');
       const args = ['-m', model.trim(), '-f', wavPath, '-osrt', '-of', outPrefix];
@@ -210,9 +211,7 @@ async function transcribeWithLocalWhisper(
     return parseSrt(srt, safeStart);
   } catch (err) {
     if (err && err.code === 'ENOENT') {
-      throw new Error(
-        `Executável "${(binaryPath || 'whisper').trim()}" não encontrado no sistema. Instale o Whisper CLI ou use o modo API.`,
-      );
+      throw codedError('whisperNotFound', (binaryPath || 'whisper').trim());
     }
     throw err;
   } finally {

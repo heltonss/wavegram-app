@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "author": "Helton Souza <helton@heltonsouza.com.br>",
-  "description": "WaveGram — gerador de audiogramas (áudio + imagem + animação) para YouTube e TikTok",
+  "description": "WaveGram — audiogram generator (audio + image + animation) for YouTube and TikTok",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
@@ -52,8 +52,8 @@
       "category": "AudioVideo",
       "syncDesktopName": true,
       "maintainer": "Helton Souza <helton@heltonsouza.com.br>",
-      "synopsis": "Gerador de audiogramas para YouTube e TikTok",
-      "description": "WaveGram: transforma áudio em vídeo com visualizador animado, marca d'água, legendas e exportação MP4 via FFmpeg."
+      "synopsis": "Audiogram generator for YouTube and TikTok",
+      "description": "WaveGram: turns audio into video with an animated visualizer, watermark, subtitles and MP4 export via FFmpeg."
     },
     "appImage": {
       "artifactName": "${productName}-${version}-linux-x64.${ext}"
