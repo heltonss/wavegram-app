@@ -1,4 +1,7 @@
-const { app, BrowserWindow, dialog, ipcMain, net, protocol } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol } = require('electron');
+
+// No default File/Edit/View/Window/Help menu bar.
+Menu.setApplicationMenu(null);
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -30,6 +33,8 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#14161a',
+    menuBarVisible: false,
+    autoHideMenuBar: true,
     title: 'WaveGram',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
