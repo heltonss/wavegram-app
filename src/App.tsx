@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Preview from './Preview';
+import wavegramLogoUrl from './assets/logo.svg';
 import { exportWaveGramMp4 } from './render/exportVideo';
 import { deleteCustomPreset, loadSavedPresets, saveCustomPreset } from './store/presets';
 import {
@@ -728,7 +729,10 @@ export default function App() {
     <div className="app">
       <aside className="panel">
         <div className="panel-header">
-          <h1>WaveGram</h1>
+          <div className="brand">
+            <img className="brand-logo" src={wavegramLogoUrl} alt="" />
+            <h1>WaveGram</h1>
+          </div>
           <div className="proj-actions">
             <button className="mini-btn" disabled={busy} onClick={onOpenProject}>
               Abrir

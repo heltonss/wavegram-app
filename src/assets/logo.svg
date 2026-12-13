@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="waveGrad" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FF2A85" />
+      <stop offset="50%" stop-color="#7B2CBF" />
+      <stop offset="100%" stop-color="#00E5FF" />
+    </linearGradient>
+
+    <clipPath id="playClip">
+      <path d="M 185 112 C 165 100, 140 114, 140 138 L 140 374 C 140 398, 165 412, 185 400 L 385 282 C 405 270, 405 242, 385 230 Z" />
+    </clipPath>
+  </defs>
+
+  
+  <rect x="64" y="246" width="22" height="20" rx="11" fill="url(#waveGrad)" />
+  <rect x="92" y="218" width="16" height="76" rx="8" fill="url(#waveGrad)" />
+  <rect x="116" y="185" width="16" height="142" rx="8" fill="url(#waveGrad)" />
+
+  
+  <g clip-path="url(#playClip)">
+    <rect x="140" y="100" width="270" height="312" fill="url(#waveGrad)" />
+    
+    <rect x="172" y="145" width="14" height="222" rx="7" fill="#FFFFFF" opacity="0.95" />
+    <path d="M 218 185 L 298 232 C 312 240, 312 272, 298 280 L 218 327 C 204 335, 196 327, 196 312 L 196 200 C 196 185, 204 177, 218 185 Z" fill="#FFFFFF" opacity="0.95" />
+    <rect x="318" y="160" width="14" height="192" rx="7" fill="#FFFFFF" opacity="0.95" />
+  </g>
+
+  
+  <rect x="348" y="148" width="16" height="216" rx="8" fill="url(#waveGrad)" />
+  <rect x="374" y="178" width="16" height="156" rx="8" fill="url(#waveGrad)" />
+  <rect x="400" y="212" width="16" height="88" rx="8" fill="url(#waveGrad)" />
+  <rect x="424" y="246" width="24" height="20" rx="10" fill="url(#waveGrad)" />
+</svg>

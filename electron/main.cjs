@@ -29,6 +29,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#14161a',
     title: 'WaveGram',
+    icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
