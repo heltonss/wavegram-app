@@ -16,7 +16,7 @@ function resolveFfmpegPath() {
 
 protocol.registerSchemesAsPrivileged([
   {
-    scheme: 'audiogram-media',
+    scheme: 'wavegram-media',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
 ]);
@@ -28,7 +28,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#14161a',
-    title: 'Audiogram',
+    title: 'WaveGram',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -52,7 +52,7 @@ ipcMain.handle('export:get-encoders', () => exportManager.getEncoders());
 ipcMain.handle('export:choose-save-path', async (_event, defaultName) => {
   const res = await dialog.showSaveDialog({
     title: 'Exportar MP4',
-    defaultPath: defaultName || 'audiogram.mp4',
+    defaultPath: defaultName || 'wavegram.mp4',
     filters: [{ name: 'Vídeo MP4', extensions: ['mp4'] }],
   });
   return res.canceled ? null : res.filePath;
@@ -78,8 +78,8 @@ ipcMain.handle('project:save', async (_event, { filePath, data }) => {
     const base = (data?.audioName || 'projeto').replace(/\.[^.]+$/, '');
     const res = await dialog.showSaveDialog({
       title: 'Salvar projeto',
-      defaultPath: `${base}.audiogram.json`,
-      filters: [{ name: 'Projeto Audiogram', extensions: ['json'] }],
+      defaultPath: `${base}.wavegram.json`,
+      filters: [{ name: 'Projeto WaveGram', extensions: ['json'] }],
     });
     if (res.canceled || !res.filePath) return null;
     target = res.filePath;
@@ -92,7 +92,7 @@ ipcMain.handle('project:open', async () => {
   const res = await dialog.showOpenDialog({
     title: 'Abrir projeto',
     properties: ['openFile'],
-    filters: [{ name: 'Projeto Audiogram', extensions: ['json'] }],
+    filters: [{ name: 'Projeto WaveGram', extensions: ['json'] }],
   });
   if (res.canceled || !res.filePaths[0]) return null;
 
@@ -137,7 +137,7 @@ ipcMain.handle('subtitles:transcribe-local', (_event, payload) =>
 );
 
 app.whenReady().then(() => {
-  protocol.handle('audiogram-media', (request) => {
+  protocol.handle('wavegram-media', (request) => {
     const url = new URL(request.url);
     const filePath = url.searchParams.get('path');
     if (!filePath || !fs.existsSync(filePath)) {

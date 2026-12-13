@@ -134,7 +134,7 @@ export interface EncoderOption {
   hardware: boolean;
 }
 
-export interface AudiogramPreset {
+export interface WaveGramPreset {
   id: string;
   name: string;
   builtIn?: boolean;
@@ -145,7 +145,7 @@ export interface AudiogramPreset {
   progressBar: ProgressBarSettings;
 }
 
-export interface AudiogramProjectData {
+export interface WaveGramProjectData {
   version: 1;
   audioPath: string;
   audioName: string;

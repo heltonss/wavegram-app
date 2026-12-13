@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Preview from './Preview';
-import { exportAudiogramMp4 } from './render/exportVideo';
+import { exportWaveGramMp4 } from './render/exportVideo';
 import { deleteCustomPreset, loadSavedPresets, saveCustomPreset } from './store/presets';
 import {
   ASPECTS,
@@ -10,7 +10,7 @@ import {
   DEFAULT_TEXT_SETTINGS,
   DEFAULT_WATERMARK,
   type AspectKey,
-  type AudiogramPreset,
+  type WaveGramPreset,
   type BatchQueueItem,
   type EncoderOption,
   type ExportProgress,
@@ -122,7 +122,7 @@ export default function App() {
   const [projectFilePath, setProjectFilePath] = useState<string | null>(null);
 
   // Presets
-  const [presets, setPresets] = useState<AudiogramPreset[]>(() => loadSavedPresets());
+  const [presets, setPresets] = useState<WaveGramPreset[]>(() => loadSavedPresets());
   const [selectedPresetId, setSelectedPresetId] = useState<string>(presets[0]?.id ?? '');
   const [newPresetName, setNewPresetName] = useState('');
 
@@ -378,7 +378,7 @@ export default function App() {
     setSelectedPresetId(next[0]?.id ?? '');
   };
 
-  // Salvar / abrir projeto (.audiogram.json)
+  // Salvar / abrir projeto (.wavegram.json)
   const onSaveProject = async (saveAs = false) => {
     const api = window.electronAPI;
     if (!api) return;
@@ -468,7 +468,7 @@ export default function App() {
       const el = audioRef.current;
       if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
       if (el && audioExists && project.audioPath) {
-        const mediaUrl = `audiogram-media://local?path=${encodeURIComponent(project.audioPath)}`;
+        const mediaUrl = `wavegram-media://local?path=${encodeURIComponent(project.audioPath)}`;
         setAudioUrl(mediaUrl);
         setAudioPath(project.audioPath);
         setAudioName(project.audioName || 'áudio');
@@ -566,7 +566,7 @@ export default function App() {
     });
 
     try {
-      const res = await exportAudiogramMp4({
+      const res = await exportWaveGramMp4({
         audioPath,
         audioName,
         fallbackDurationSec: duration || 1,
@@ -611,7 +611,7 @@ export default function App() {
   const addToQueue = async () => {
     const api = window.electronAPI;
     if (!api || !audioPath) return;
-    const baseName = audioName.replace(/\.[^.]+$/, '') || 'audiogram';
+    const baseName = audioName.replace(/\.[^.]+$/, '') || 'wavegram';
     const outPath = await api.chooseSavePath(`${baseName}-${aspect.replace(':', 'x')}.mp4`);
     if (!outPath) return;
 
@@ -664,7 +664,7 @@ export default function App() {
         );
 
         try {
-          const res = await exportAudiogramMp4({
+          const res = await exportWaveGramMp4({
             audioPath: item.audioPath,
             audioName: item.audioName,
             fallbackDurationSec: item.durationSec,
@@ -728,7 +728,7 @@ export default function App() {
     <div className="app">
       <aside className="panel">
         <div className="panel-header">
-          <h1>Audiogram</h1>
+          <h1>WaveGram</h1>
           <div className="proj-actions">
             <button className="mini-btn" disabled={busy} onClick={onOpenProject}>
               Abrir

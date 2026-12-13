@@ -85,7 +85,7 @@ function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   });
 }
 
-export async function exportAudiogramMp4(params: {
+export async function exportWaveGramMp4(params: {
   audioPath: string;
   audioName: string;
   fallbackDurationSec: number;
@@ -112,7 +112,7 @@ export async function exportAudiogramMp4(params: {
   }
 
   const fps = params.fps ?? 30;
-  const baseName = params.audioName.replace(/\.[^.]+$/, '') || 'audiogram';
+  const baseName = params.audioName.replace(/\.[^.]+$/, '') || 'wavegram';
   const outputPath =
     params.explicitOutputPath ??
     (await api.chooseSavePath(`${baseName}-${params.aspect.replace(':', 'x')}.mp4`));

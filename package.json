@@ -1,9 +1,9 @@
 {
-  "name": "audiogram-app",
+  "name": "wavegram-app",
   "version": "0.1.0",
   "private": true,
-  "author": "Audiogram",
-  "description": "Gerador de audiogramas (áudio + imagem + animação) para YouTube",
+  "author": "Helton Souza <helton@heltonsouza.com.br>",
+  "description": "WaveGram — gerador de audiogramas (áudio + imagem + animação) para YouTube e TikTok",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
@@ -15,11 +15,12 @@
     "dist:linux": "npm run build && electron-builder --linux"
   },
   "build": {
-    "appId": "com.audiogram.app",
-    "productName": "Audiogram",
+    "appId": "com.wavegram.app",
+    "productName": "WaveGram",
     "directories": {
       "output": "release"
     },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "files": [
       "dist/**/*",
       "electron/**/*",
@@ -29,14 +30,39 @@
       "node_modules/ffmpeg-static/**"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": ["nsis"]
     },
     "mac": {
-      "target": ["dmg"]
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ],
+      "category": "public.app-category.video"
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-macos-arm64.${ext}"
     },
     "linux": {
-      "target": ["AppImage"],
-      "category": "AudioVideo"
+      "icon": "build/icon.png",
+      "target": ["AppImage", "deb"],
+      "category": "AudioVideo",
+      "syncDesktopName": true,
+      "maintainer": "Helton Souza <helton@heltonsouza.com.br>",
+      "synopsis": "Gerador de audiogramas para YouTube e TikTok",
+      "description": "WaveGram: transforma áudio em vídeo com visualizador animado, marca d'água, legendas e exportação MP4 via FFmpeg."
+    },
+    "appImage": {
+      "artifactName": "${productName}-${version}-linux-x64.${ext}"
+    },
+    "deb": {
+      "artifactName": "${productName}-${version}-linux-x64.${ext}"
+    },
+    "nsis": {
+      "artifactName": "${productName}-${version}-win-x64.${ext}"
     }
   },
   "dependencies": {

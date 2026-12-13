@@ -1,5 +1,5 @@
 import type {
-  AudiogramProjectData,
+  WaveGramProjectData,
   EncoderOption,
   ExportResult,
   SubtitleCue,
@@ -15,7 +15,7 @@ export interface ExportBox {
 
 export interface OpenedProjectPayload {
   filePath: string;
-  project: AudiogramProjectData;
+  project: WaveGramProjectData;
   audioExists: boolean;
   imageBytes: Uint8Array | null;
   logoBytes: Uint8Array | null;
@@ -41,7 +41,7 @@ export interface ElectronAPI {
   writeExportFrame: (rgbaBytes: Uint8ClampedArray) => Promise<void>;
   finishExport: () => Promise<ExportResult>;
   cancelExport: () => Promise<void>;
-  saveProject: (payload: { filePath: string | null; data: AudiogramProjectData }) => Promise<string | null>;
+  saveProject: (payload: { filePath: string | null; data: WaveGramProjectData }) => Promise<string | null>;
   openProject: () => Promise<OpenedProjectPayload | null>;
   importSrt: () => Promise<SubtitleCue[] | null>;
   transcribeApi: (payload: {

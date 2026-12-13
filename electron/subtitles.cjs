@@ -101,7 +101,7 @@ async function transcribeWithApi(ffmpegPath, { audioPath, startSec = 0, endSec =
   }
 
   const chunkDuration = 1800; // 30 minutos por envio
-  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'audiogram-whisper-'));
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'wavegram-whisper-'));
   const allCues = [];
 
   try {
@@ -176,7 +176,7 @@ async function transcribeWithLocalWhisper(
   const safeEnd = endSec !== null && endSec !== undefined ? Number(endSec) : probed;
   const clipDur = safeEnd && safeEnd > safeStart ? safeEnd - safeStart : null;
 
-  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'audiogram-local-whisper-'));
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'wavegram-local-whisper-'));
   const wavPath = path.join(tmpDir, 'input.wav');
 
   try {

@@ -1,0 +1,110 @@
+name: Release
+
+# Roda em tags v*.*.* (release real, draft) e manualmente (teste, sem publicar).
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            builder: npx electron-builder --win --x64
+          - name: macos
+            os: macos-latest
+            builder: npx electron-builder --mac --arm64
+          - name: linux
+            os: ubuntu-latest
+            builder: npx electron-builder --linux --x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build web
+        run: npm run build
+
+      - name: Gerar instalador (${{ matrix.name }})
+        run: ${{ matrix.builder }}
+
+      - name: Publicar artefato (${{ matrix.name }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release draft
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar todos os instaladores
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Gerar checksums SHA-256
+        working-directory: release-assets
+        run: |
+          sha256sum *.exe *.dmg *.AppImage *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Extrair notas da versão do CHANGELOG.md
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 - "$VERSION" <<'PY'
+          import re, sys
+          version = sys.argv[1]
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          m = re.search(
+              rf'^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)',
+              text, re.M | re.S)
+          if not m:
+              sys.exit(f'Section [{version}] não encontrada no CHANGELOG.md')
+          open('RELEASE_NOTES.md', 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
+          print(f'Notas da versão {version} extraídas.')
+          PY
+
+      - name: Criar release draft no GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          name: WaveGram ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          draft: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.exe
+            release-assets/*.dmg
+            release-assets/*.AppImage
+            release-assets/*.deb
+            release-assets/SHA256SUMS.txt

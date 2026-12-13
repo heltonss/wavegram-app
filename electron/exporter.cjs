@@ -51,7 +51,7 @@ class ExportManager {
     const clipDuration = safeEnd !== null ? Math.max(0.1, safeEnd - safeStart) : null;
     const totalFrames = clipDuration ? Math.max(1, Math.round(clipDuration * fps)) : null;
 
-    const tempBgPath = path.join(os.tmpdir(), `audiogram-bg-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
+    const tempBgPath = path.join(os.tmpdir(), `wavegram-bg-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
     await fs.promises.writeFile(tempBgPath, Buffer.from(bgPngBytes));
 
     const reader = createPcmFrameReader(ffmpegPath, audioPath, {
