@@ -301,6 +301,21 @@ version instead.
 - There is no automated test suite or linter configured yet; run the build and
   the manual checklist below.
 
+### Commit messages
+
+**All commit messages must be written in English.** Use the Conventional
+Commits format:
+
+```text
+feat: add vertical video presets
+fix(ui): keep trim inputs inside the sidebar
+docs: document the export pipeline
+chore(release): v0.1.0
+```
+
+Keep the subject in the imperative mood and under ~72 characters. Add a body
+when the change needs context.
+
 ## Manual test checklist
 
 Before opening a PR that touches rendering or export:
