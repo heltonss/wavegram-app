@@ -1,6 +1,6 @@
 name: Release
 
-# Roda em tags v*.*.* (release real, draft) e manualmente (teste, sem publicar).
+# Runs on v*.*.* tags (real release, draft) and manually (test build, no publish).
 on:
   push:
     tags:
@@ -35,16 +35,16 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Instalar dependências
+      - name: Install dependencies
         run: npm ci
 
-      - name: Build web
+      - name: Build web app
         run: npm run build
 
-      - name: Gerar instalador (${{ matrix.name }})
+      - name: Build installer (${{ matrix.name }})
         run: ${{ matrix.builder }}
 
-      - name: Publicar artefato (${{ matrix.name }})
+      - name: Upload artifact (${{ matrix.name }})
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.name }}
@@ -67,20 +67,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Baixar todos os instaladores
+      - name: Download all installers
         uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
           path: release-assets
 
-      - name: Gerar checksums SHA-256
+      - name: Generate SHA-256 checksums
         working-directory: release-assets
         run: |
           sha256sum *.exe *.dmg *.AppImage *.deb *.rpm > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Extrair notas da versão do CHANGELOG.md
+      - name: Extract release notes from CHANGELOG.md
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           python3 - "$VERSION" <<'PY'
@@ -91,12 +91,12 @@ jobs:
               rf'^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)',
               text, re.M | re.S)
           if not m:
-              sys.exit(f'Section [{version}] não encontrada no CHANGELOG.md')
+              sys.exit(f'Section [{version}] not found in CHANGELOG.md')
           open('RELEASE_NOTES.md', 'w', encoding='utf-8').write(m.group(1).strip() + '\n')
-          print(f'Notas da versão {version} extraídas.')
+          print(f'Release notes for {version} extracted.')
           PY
 
-      - name: Criar release draft no GitHub
+      - name: Create GitHub draft release
         uses: softprops/action-gh-release@v2
         with:
           name: WaveGram ${{ github.ref_name }}

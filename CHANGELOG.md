@@ -1,56 +1,63 @@
 # Changelog
 
-Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
+All notable changes to this project are documented in this file.
 
-O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
-e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Não lançado]
+## [Unreleased]
 
 ## [0.1.0] - 2026-12-13
 
-Primeira versão instalável do **WaveGram** — gerador de audiogramas
-(áudio + imagem + animação) para YouTube e TikTok, multiplataforma
-(Windows, macOS ARM e Linux).
+First installable release of **WaveGram** — an audiogram generator
+(audio + image + animation) for YouTube and TikTok, available for Windows,
+macOS (Apple Silicon) and Linux.
 
-### Novidades
+### Added
 
-- Preview em tempo real com estilos de visualizador: barras, onda/circular,
-  círculo, linha e pontos.
-- Formatos de saída 16:9, 9:16 e 1:1, com ou sem blur de fundo.
-- Texto sobre o vídeo, imagem de fundo e logo/marca d'água configuráveis.
-- Corte de áudio, presets de estilo e barra de progresso.
-- Exportação MP4 via FFmpeg embarcado (binário por plataforma), com
-  aceleração por GPU quando disponível (NVENC/AMF/VideoToolbox) e fallback
-  para software.
-- Legendas: importação de arquivo `.srt`, transcrição via API
-  (Whisper) ou via Whisper CLI local (`whisper`/`whisper-cli` no sistema).
-- Projetos salvos em arquivo `.wavegram.json` (salvar/abrir, com reidratação
-  da imagem/logo).
-- Fila de exportação em lote para vários áudios.
+- Real-time preview with five visualizer styles: bars, wave, circle, line and
+  dots.
+- Output formats 16:9, 9:16 and 1:1, with cover, contain or blurred
+  background fitting.
+- Configurable title, subtitle, background image and logo/watermark.
+- Audio trimming, style presets and an optional progress bar.
+- MP4 export through bundled FFmpeg, with hardware acceleration when available
+  (NVENC/AMF/Quick Sync/VideoToolbox) and a software fallback.
+- Subtitles from `.srt` files, a Whisper-compatible API, or a local Whisper CLI
+  (`whisper`/`whisper-cli`).
+- Project files (`.wavegram.json`) with save/open support, including
+  rehydration of background images and logos.
+- Batch export queue for multiple videos.
+- English and Portuguese UI with automatic system-language detection and a
+  language selector.
+- Documentation in English (README, contributing guide and changelog).
+- Released under the MIT License.
 
-### Instalação
+### Changed
 
-- **Windows (x64):** `WaveGram-0.1.0-win-x64.exe` — instalador NSIS.
-  Sem assinatura digital: o SmartScreen pode exibir um aviso ("Mais
-  informações" → "Executar assim mesmo").
+- Removed the default Electron application menu for a cleaner window.
+
+### Install
+
+- **Windows (x64):** `WaveGram-0.1.0-win-x64.exe` — NSIS installer.
+  The app is not code-signed, so SmartScreen may warn; choose
+  **More info → Run anyway**.
 - **macOS (Apple Silicon/arm64):** `WaveGram-0.1.0-macos-arm64.dmg` —
-  apenas para Macs com chip Apple (M1 ou superior); Macs Intel não são
-  suportados nesta versão. Sem notarização: se o macOS bloquear com
-  "app danificado", rode `xattr -cr /Applications/WaveGram.app` no Terminal
-  e abra o app novamente.
-- **Linux (x64):** `WaveGram-0.1.0-linux-x64.AppImage` (portável, só tornar
-  executável), `WaveGram-0.1.0-linux-x64.deb` (Debian/Ubuntu e derivados) ou
-  `WaveGram-0.1.0-linux-x64.rpm` (Fedora/RHEL e derivados).
+  Apple Silicon only (M1 or newer). Intel Macs are not supported in this
+  release. The app is not notarized; if macOS reports that it is damaged, run
+  `xattr -cr /Applications/WaveGram.app` in Terminal and open it again.
+- **Linux (x64):** `WaveGram-0.1.0-linux-x64.AppImage` (portable; make it
+  executable), `WaveGram-0.1.0-linux-x64.deb` (Debian/Ubuntu and derivatives)
+  or `WaveGram-0.1.0-linux-x64.rpm` (Fedora/RHEL and derivatives).
 
-### Notas
+### Notes
 
-- Sem auto-update nesta versão: a atualização é manual, baixando o
-  instalador da nova versão.
-- A transcrição local de legendas exige o Whisper CLI instalado no sistema;
-  sem ele, use a importação de `.srt` ou o modo API.
-- Os checksums SHA-256 de todos os instaladores estão no arquivo
-  `SHA256SUMS.txt` anexado à release.
+- There is no auto-update in this version; update manually by downloading the
+  installer for the new release.
+- Local subtitle transcription requires the Whisper CLI to be installed on
+  your system. Without it, use `.srt` import or the API mode.
+- SHA-256 checksums for all installers are available in `SHA256SUMS.txt` on the
+  release page.
 
-[Não lançado]: https://github.com/heltonss/wavegram-app/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/heltonss/wavegram-app/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/heltonss/wavegram-app/releases/tag/v0.1.0
