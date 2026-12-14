@@ -17,6 +17,14 @@
   <a href="CONTRIBUTING.md">For developers</a>
 </p>
 
+<p align="center">
+  <img src="docs/demo.gif" width="900" alt="WaveGram demo: audio, cover image, title, logo and animated visualizer with a progress bar" />
+</p>
+
+<p align="center">
+  <sub>Live preview: 16:9 audiogram with animated visualizer, title, logo and progress bar.</sub>
+</p>
+
 ---
 
 ## What is an audiogram?
